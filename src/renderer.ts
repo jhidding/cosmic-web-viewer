@@ -10,7 +10,7 @@ import { Orbit, Sky } from "./camera";
 import { skyGrid, mapOutline, boxLines, type Lines } from "./overlay";
 
 export interface Style {
-  wallPalette: 0 | 1 | 2;          // density, distance, classic
+  wallPalette: 0 | 1 | 2 | 3;      // red–yellow, distance, classic, thesis (print)
   densityRange: [number, number];
   distanceRange: [number, number];
   wallOpacity: number;

@@ -29,8 +29,8 @@ const SKY_PRESETS: [string, number, number][] = [
 
 const style: Style = {
   wallPalette: 0, densityRange: [5, 10], distanceRange: [10, 60], wallOpacity: 1, minWall: 0, showWalls: true,
-  filamentColour: FILAMENT_STYLES.red.colour, filamentRange: [2, 150], filamentWidth: FILAMENT_STYLES.red.width,
-  filamentAlpha: FILAMENT_STYLES.red.alpha, minFilament: 0, showFilaments: true,
+  filamentColour: FILAMENT_STYLES.white.colour, filamentRange: [2, 150], filamentWidth: FILAMENT_STYLES.white.width,
+  filamentAlpha: FILAMENT_STYLES.white.alpha, minFilament: 0, showFilaments: true,
   nodeSize: [2, 2.5, 10], nodeColour: [0.9, 0.1, 0.15, 0.9], showNodes: true, showGrid: true,
   background: [0.043, 0.051, 0.071],
 };
@@ -50,7 +50,7 @@ let fileName = "";
 function readStyle() {
   const dq = renderer.dq;
   style.showWalls = $<HTMLInputElement>("show-walls").checked;
-  style.wallPalette = Number($<HTMLSelectElement>("wall-palette").value) as 0 | 1 | 2;
+  style.wallPalette = Number($<HTMLSelectElement>("wall-palette").value) as Style["wallPalette"];
   style.densityRange = [num("dens-lo"), num("dens-hi")];
   style.distanceRange = [num("dist-lo"), num("dist-hi")];
   style.wallOpacity = num("wall-opacity");
@@ -67,7 +67,8 @@ function readStyle() {
   const s = num("node-size");
   // marker sizes and colours of sky_scene and web_scene in StructureFormation.jl
   style.nodeSize = renderer.mode === 1 ? [2 * s, 2.5 * s, 10] : [1 * s, 1.2 * s, dq ** 3];
-  style.nodeColour = renderer.mode === 1 ? [1, 1, 1, 0.9] : [0.9, 0.1, 0.15, 0.9];
+  // white stands out against the red–yellow walls; red goes with the classic blue look
+  style.nodeColour = fs === FILAMENT_STYLES.red ? [0.9, 0.1, 0.15, 0.9] : [1, 1, 1, 0.9];
   style.showGrid = $<HTMLInputElement>("show-grid").checked;
   $("dist-row").style.opacity = style.wallPalette === 1 ? "1" : "0.45";
   renderer.requestRender();
@@ -84,8 +85,6 @@ function setMode(mode: 0 | 1) {
   $("mode-3d").classList.toggle("on", mode === 0);
   $("mode-sky").classList.toggle("on", mode === 1);
   $("sky-controls").hidden = mode !== 1;
-  // the thesis sky maps use white filaments, the 3D views red ones
-  $<HTMLSelectElement>("filament-style").value = mode === 1 ? "white" : "red";
   if (mode === 1) $<HTMLSelectElement>("wall-palette").value = "1";
   readStyle();
 }

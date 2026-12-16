@@ -25,8 +25,11 @@ node scripts/smoke.mjs path/to/web.vtp out/   # headless check + screenshots (ne
   to zoom, double-click to centre), with the RA/Dec grid, galactic plane and
   zone of avoidance of the thesis maps. Primitives across the back seam are
   drawn on both sides of the map.
-- **Palettes** from `web_graphics.md`: `wall_palette` (density), `distance_palette`
-  and the classic blue `wall_material`; red or white filaments with
+- **Palettes**: by default red to yellow, made for the dark background, where
+  brightness and opacity grow with surface density so dense walls stand out;
+  the same rule with the hue following distance; and, from `web_graphics.md`,
+  the classic blue `wall_material` and the thesis `wall_palette` (made for
+  print on white: there darker means denser). Red or white filaments with
   logarithmic width; cluster markers sized by `cbrt(mass)`.
 - **Transparency** is order independent (weighted blended OIT, McGuire &
   Bavoil 2013), so millions of translucent walls need no sorting.
