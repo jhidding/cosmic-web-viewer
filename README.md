@@ -52,8 +52,22 @@ node scripts/smoke.mjs path/to/web.vtp out/   # headless check + screenshots (ne
 
   Columns: `sgx sgy sgz` (relative to the observer), `dist`, `ra dec`,
   `glon glat`, `sgl sgb`, `measure`, `qmeasure` (lattice units), `type`, `dim`.
+- **Catalogues**: the 2MRS galaxies (Huchra et al. 2012) and the Abell
+  clusters with a redshift (Abell, Corwin & Olowin 1989; redshifts from the
+  HEASARC ABELL table), at d = cz/100 h⁻¹Mpc from the observer, in the Local
+  Group frame by default (the frame of the KIGEN reconstruction, see the
+  galaxies chapter of StructureFormation.jl), or heliocentric or CMB. They are
+  in redshift space, so clusters show fingers of god. Galaxies are dots,
+  Abell clusters rings; Abell clusters and named galaxies brighter than a
+  chosen Kₛ are labelled, with overlapping labels left out. In the selection
+  they are rows of type `'galaxy'` and `'abell'`, with cz as their measure,
+  and the labels follow the selection too: the query is compiled to
+  JavaScript as well as to GLSL.
 - **Export**: PNG, and the view (camera, observer, query, style) as JSON, to
   redo a view at publication quality with Scam.
+
+The catalogues are in `public/catalogues/` (1.5 MB, loaded when first shown);
+`node scripts/fetch_catalogues.mjs` downloads and converts them again.
 
 ## How it is built
 
@@ -66,7 +80,8 @@ TypeScript, Vite and plain WebGL2; the only runtime dependency is `fflate`
 | `src/build.ts` | fan-triangulates walls, splits polylines, packs texture tables |
 | `src/worker.ts` | runs both off the main thread |
 | `src/shaders.ts` | projections, palettes, OIT; all geometry is fetched by `gl_VertexID` |
-| `src/query.ts` | ADQL subset → GLSL `qSelect(pos, measure, type, dim)` |
+| `src/query.ts` | ADQL subset → GLSL `qSelect(pos, measure, type, dim)`, and the same in JavaScript |
+| `src/catalogues.ts`, `src/labels.ts` | 2MRS and Abell positions, label placement |
 | `src/renderer.ts` | OIT pass, composite, overlays, nodes |
 | `src/camera.ts`, `src/coords.ts`, `src/overlay.ts` | cameras, sky frames, grid lines |
 

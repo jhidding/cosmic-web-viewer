@@ -339,6 +339,49 @@ void main() {
 }
 `;
 
+// ---------------------------------------------------------------- catalogue markers
+
+const CATALOGUE_VS = COMMON + /* glsl */ `
+uniform sampler2D uCatalogue;
+uniform vec2 uMarkerSize;     // px: a + b * size
+out vec3 vPos;
+flat out vec2 vCell;          // cz, type
+flat out float vSize;
+
+void main() {
+  vec4 a = texelFetch(uCatalogue, texel(2 * gl_VertexID), 0);
+  vec4 b = texelFetch(uCatalogue, texel(2 * gl_VertexID + 1), 0);
+  vPos = a.xyz;
+  vCell = vec2(a.w, b.y);
+  vSize = uMarkerSize.x + uMarkerSize.y * b.x;
+  gl_PointSize = vSize + 2.0;
+  if (uMode == 0) { gl_Position = uViewProj * vec4(a.xyz, 1.0); return; }
+  vec3 c = skyFrame(a.xyz);
+  vec2 m = hammer(skyLon(c), c);
+  gl_Position = outsideMap(m) ? CULLED : mapToClip(m);
+  gl_Position.z = skyZ(length(c));
+}
+`;
+
+const catalogueFS = (query: string) => COMMON + QUERY_PRELUDE + query + /* glsl */ `
+uniform vec4 uMarkerColour;
+uniform int uRing;            // 0: filled dot, 1: ring
+in vec3 vPos;
+flat in vec2 vCell;
+flat in float vSize;
+out vec4 oColour;
+
+void main() {
+  if (!qSelect(vPos, vCell.x, vCell.y, -1.0)) discard;
+  float r = length(gl_PointCoord - 0.5) * (vSize + 2.0);   // px from the centre
+  float R = 0.5 * vSize;
+  float cover = clamp(R - r + 0.5, 0.0, 1.0);
+  if (uRing == 1) cover *= clamp(r - (R - 1.6) + 0.5, 0.0, 1.0);   // a 1.6 px ring
+  if (cover <= 0.0) discard;
+  oColour = vec4(uMarkerColour.rgb, uMarkerColour.a * cover);
+}
+`;
+
 // ---------------------------------------------------------------- overlay lines
 
 const OVERLAY_VS = COMMON + /* glsl */ `
@@ -402,6 +445,7 @@ export const shaders = {
   wall: (q: string) => [WALL_VS, wallFS(q)] as const,
   filament: (q: string) => [FILAMENT_VS, filamentFS(q)] as const,
   node: (q: string) => [NODE_VS, nodeFS(q)] as const,
+  catalogue: (q: string) => [CATALOGUE_VS, catalogueFS(q)] as const,
   overlay: () => [OVERLAY_VS, OVERLAY_FS] as const,
   composite: () => [COMPOSITE_VS, COMPOSITE_FS] as const,
 };

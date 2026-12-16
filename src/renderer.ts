@@ -4,8 +4,10 @@
 import { TEX_WIDTH, type Web } from "./build";
 import { Program, OitTarget, dataTexture } from "./gl";
 import { shaders } from "./shaders";
-import { compileQuery } from "./query";
-import { SG_TO, mat3Uniform, type Vec3 } from "./coords";
+import { compileQuery, compileQueryJs, type Predicate } from "./query";
+import { SG_TO, mat3Uniform, apply, type Vec3 } from "./coords";
+import { catalogueTable, positionOf, czIn, type Catalogue, type CatalogueKind, type RedshiftFrame } from "./catalogues";
+import { drawLabels, type LabelCandidate } from "./labels";
 import { Orbit, Sky } from "./camera";
 import { skyGrid, mapOutline, boxLines, type Lines } from "./overlay";
 
@@ -29,9 +31,24 @@ export interface Style {
   showNodes: boolean;
   showGrid: boolean;
   background: Vec3;
+  showGalaxies: boolean;
+  showAbell: boolean;
+  labelAbell: boolean;
+  labelGalaxies: boolean;
+  galaxyLabelK: number;            // label named galaxies brighter than this K_s
+  redshiftFrame: RedshiftFrame;
+  markerScale: number;
 }
 
-const INTS = ["uMode", "uWallPalette", "uSpace", "uPoints", "uTris", "uFaces", "uFilaments", "uNodes", "uAccum", "uReveal", "uOpaque"];
+/** Marker colours of the catalogues: cool, to stand apart from the red–yellow walls. */
+export const CATALOGUE_STYLE: Record<CatalogueKind, { colour: [number, number, number, number]; css: string; size: [number, number] }> = {
+  galaxy: { colour: [0.45, 0.8, 1.0, 0.85], css: "rgb(140, 210, 255)", size: [1.5, 3] },
+  abell: { colour: [0.55, 1.0, 0.45, 0.95], css: "rgb(160, 255, 130)", size: [8, 8] },
+};
+
+const INTS = ["uMode", "uWallPalette", "uSpace", "uPoints", "uTris", "uFaces", "uFilaments", "uNodes", "uAccum", "uReveal", "uOpaque", "uCatalogue", "uRing"];
+
+interface LoadedCatalogue { cat: Catalogue; texture: WebGLTexture | null; count: number; key: string }
 
 export class Renderer {
   gl: WebGL2RenderingContext;
@@ -47,6 +64,12 @@ export class Renderer {
   private wall!: Program;
   private filament!: Program;
   private node!: Program;
+  private catalogueProgram!: Program;
+  private predicate: Predicate = () => true;
+  private catalogues = new Map<CatalogueKind, LoadedCatalogue>();
+  private lastViewProj: ArrayLike<number> = new Float32Array(16);
+  /** A 2D canvas over the WebGL one, for labels. */
+  labelCanvas: HTMLCanvasElement | null = null;
   private overlay: Program;
   private composite: Program;
   private oit: OitTarget;
@@ -77,11 +100,38 @@ export class Renderer {
   /** Compile a new selection; throws QueryError or ShaderError and keeps the old one. */
   setQuery(query: string) {
     const q = compileQuery(query).glsl;
-    const progs = [new Program(this.gl, shaders.wall(q)), new Program(this.gl, shaders.filament(q)), new Program(this.gl, shaders.node(q))];
-    this.wall?.dispose(); this.filament?.dispose(); this.node?.dispose();
-    [this.wall, this.filament, this.node] = progs;
+    const progs = [shaders.wall(q), shaders.filament(q), shaders.node(q), shaders.catalogue(q)].map(src => new Program(this.gl, src));
+    this.wall?.dispose(); this.filament?.dispose(); this.node?.dispose(); this.catalogueProgram?.dispose();
+    [this.wall, this.filament, this.node, this.catalogueProgram] = progs;
     this.query = query;
+    this.updatePredicate();
     this.requestRender();
+  }
+
+  private updatePredicate() {
+    this.predicate = compileQueryJs(this.query, this.observer, this.dq);
+  }
+
+  /** Show a catalogue, or hide it with null. */
+  setCatalogue(kind: CatalogueKind, cat: Catalogue | null) {
+    const old = this.catalogues.get(kind);
+    if (old?.texture) this.gl.deleteTexture(old.texture);
+    this.catalogues.delete(kind);
+    if (cat) this.catalogues.set(kind, { cat, texture: null, count: 0, key: "" });
+    this.requestRender();
+  }
+
+  /** (Re)build the texture of a catalogue when the observer or redshift frame changed. */
+  private catalogueTexture(c: LoadedCatalogue): WebGLTexture | null {
+    const key = `${this.observer.join(",")}|${this.style.redshiftFrame}`;
+    if (c.key !== key) {
+      if (c.texture) this.gl.deleteTexture(c.texture);
+      const t = catalogueTable(c.cat, this.observer, this.style.redshiftFrame);
+      c.texture = dataTexture(this.gl, TEX_WIDTH, t.height, t.data);
+      c.count = t.count;
+      c.key = key;
+    }
+    return c.texture;
   }
 
   setWeb(web: Web) {
@@ -93,12 +143,14 @@ export class Renderer {
       if (t.height > max) throw new Error(`the data need a ${TEX_WIDTH}×${t.height} texture; this GPU allows ${max}`);
     this.textures = tables.map(t => dataTexture(gl, TEX_WIDTH, t.height, t.data));
     this.web = web;
+    this.updatePredicate();
     this.setOverlays([skyGrid(), mapOutline(), boxLines(web.meta.bounds[0] as Vec3, web.meta.bounds[1] as Vec3, this.observer)]);
     this.requestRender();
   }
 
   setObserver(o: Vec3) {
     this.observer = o;
+    this.updatePredicate();
     if (this.web) this.setOverlays([skyGrid(), mapOutline(), boxLines(this.web.meta.bounds[0] as Vec3, this.web.meta.bounds[1] as Vec3, o)]);
     this.requestRender();
   }
@@ -208,7 +260,25 @@ export class Renderer {
       }, INTS);
       gl.drawArrays(gl.POINTS, 0, this.web.nodes.count);
     };
-    if (!s.nodesOnTop) drawNodes();
+    const drawCatalogues = () => {
+      for (const [kind, c] of this.catalogues) {
+        if (!(kind === "galaxy" ? s.showGalaxies : s.showAbell)) continue;
+        const texture = this.catalogueTexture(c);
+        if (!texture || c.count === 0) continue;
+        const st = CATALOGUE_STYLE[kind];
+        gl.enable(gl.BLEND);
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.bindVertexArray(this.emptyVao);
+        gl.activeTexture(gl.TEXTURE8);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        this.catalogueProgram.use().set({
+          ...common, uCatalogue: 8, uRing: kind === "abell" ? 1 : 0,
+          uMarkerSize: [st.size[0] * s.markerScale * dpr, st.size[1] * s.markerScale * dpr], uMarkerColour: st.colour,
+        }, INTS);
+        gl.drawArrays(gl.POINTS, 0, c.count);
+      }
+    };
+    if (!s.nodesOnTop) { drawNodes(); drawCatalogues(); }
 
     // ---- transparent pass: walls and filaments into the OIT targets, depth-tested against the clusters
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.oit.fbo);
@@ -268,9 +338,58 @@ export class Renderer {
         gl.drawArrays(gl.LINES, 0, o.lines.count);
       }
     }
-    if (s.nodesOnTop) drawNodes();
+    if (s.nodesOnTop) { drawNodes(); drawCatalogues(); }
     gl.bindVertexArray(null);
+    this.lastViewProj = common.uViewProj;
+    if (this.labelCanvas) drawLabels(this.labelCanvas, this.labelCandidates());
     this.onFrame(performance.now() - t0);
+  }
+
+  /**
+   * Where `p` appears on the canvas, in CSS pixels, mirroring the shaders; null
+   * if it is behind the camera or off the sky map.
+   */
+  project(p: ArrayLike<number>): [number, number] | null {
+    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight;
+    if (this.mode === 0) {
+      const M = this.lastViewProj;
+      const x = M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12];
+      const y = M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13];
+      const w = M[3] * p[0] + M[7] * p[1] + M[11] * p[2] + M[15];
+      if (w <= 1e-6) return null;
+      return [((x / w + 1) / 2) * cw, ((1 - y / w) / 2) * ch];
+    }
+    const c = apply(this.sky.basis(), [p[0] - this.observer[0], p[1] - this.observer[1], p[2] - this.observer[2]]);
+    const l = Math.atan2(c[0], c[2]), phi = Math.atan2(c[1], Math.hypot(c[0], c[2]));
+    const sq = Math.sqrt(1 + Math.cos(phi) * Math.cos(l / 2));
+    const mx = (2 * Math.SQRT2 * Math.cos(phi) * Math.sin(l / 2)) / sq, my = (Math.SQRT2 * Math.sin(phi)) / sq;
+    const s = this.sky.scale(cw, ch);
+    return [((mx * s * ch) / cw + 1) / 2 * cw, (1 - my * s) / 2 * ch];
+  }
+
+  /** Labels of the visible, selected catalogue objects, most important first. */
+  private labelCandidates(): LabelCandidate[] {
+    const s = this.style, out: (LabelCandidate & { priority: number })[] = [];
+    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight;
+    for (const [kind, c] of this.catalogues) {
+      const shown = kind === "galaxy" ? s.showGalaxies && s.labelGalaxies : s.showAbell && s.labelAbell;
+      if (!shown) continue;
+      const st = CATALOGUE_STYLE[kind], cat = c.cat;
+      for (let i = 0; i < cat.count; i++) {
+        const name = cat.names[i];
+        if (!name || (kind === "galaxy" && -cat.priority[i] > s.galaxyLabelK)) continue;
+        const cz = czIn(cat, i, s.redshiftFrame);
+        if (cz <= 0) continue;
+        const pos = positionOf(cat, i, this.observer, s.redshiftFrame);
+        if (!this.predicate(pos, cz, kind === "galaxy" ? 5 : 6, -1)) continue;
+        const xy = this.project(pos);
+        if (!xy || xy[0] < 0 || xy[0] > cw || xy[1] < 0 || xy[1] > ch) continue;
+        const radius = 0.5 * (st.size[0] + st.size[1] * cat.size[i]) * s.markerScale;
+        out.push({ x: xy[0], y: xy[1], text: name, colour: st.css, offset: radius, italic: kind === "galaxy",
+                   priority: (kind === "abell" ? 100 : 0) + cat.priority[i] });
+      }
+    }
+    return out.sort((a, b) => b.priority - a.priority);
   }
 
   private bindTextures() {

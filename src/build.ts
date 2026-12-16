@@ -16,7 +16,7 @@ import type { PolyData, NumericArray } from "./vtp";
 export const TEX_WIDTH = 4096;
 
 /** The structure types of StructureFormation.jl's `StructureType` enum. */
-export const TYPES = ["void", "kurtoparabolic", "wall", "filament", "cluster"] as const;
+export const TYPES = ["void", "kurtoparabolic", "wall", "filament", "cluster", "galaxy", "abell"] as const;
 const WALL = 2, FILAMENT = 3, CLUSTER = 4;
 
 export interface Table<T extends Float32Array | Uint32Array> {

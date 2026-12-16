@@ -1,17 +1,20 @@
-// A small ADQL subset, compiled to a GLSL predicate.
+// A small ADQL subset, compiled to a GLSL predicate for the shaders and to the
+// same predicate in JavaScript, for what is decided on the CPU (labels).
 //
-// Each cell of the web (node, filament, wall) is a row; the WHERE clause is
-// evaluated per fragment, so geometric conditions on the position cut the
-// structures exactly, like `select_items(...; by = :cut)` in Julia.
+// Each cell of the web (node, filament, wall) and each catalogue object
+// (galaxy, Abell cluster) is a row; the WHERE clause is evaluated per
+// fragment, so geometric conditions on the position cut the structures
+// exactly, like `select_items(...; by = :cut)` in Julia.
 //
 // Accepted: an optional `SELECT ... FROM ... WHERE` prefix; AND, OR, NOT;
 // = <> != < <= > >=; [NOT] BETWEEN; [NOT] IN (...); + - * /; parentheses;
 // numeric functions; and the ADQL geometry POINT, CIRCLE, CONTAINS, DISTANCE
 // with the frames 'ICRS' (also 'FK5', 'J2000'), 'GALACTIC' and 'SUPERGALACTIC'.
 // Strings compared with `type` are structure types: 'void', 'kurtoparabolic',
-// 'wall', 'filament', 'cluster'.
+// 'wall', 'filament', 'cluster', and the catalogues 'galaxy' and 'abell'.
 
 import { TYPES } from "./build";
+import { SG_TO, type Vec3 } from "./coords";
 
 /** The columns, with a description for the help panel. */
 export const COLUMNS: Record<string, string> = {
@@ -22,15 +25,15 @@ export const COLUMNS: Record<string, string> = {
   ra: "right ascension (deg, J2000)", dec: "declination (deg)",
   glon: "galactic longitude (deg)", glat: "galactic latitude (deg)",
   sgl: "supergalactic longitude (deg)", sgb: "supergalactic latitude (deg)",
-  measure: "mass of a node (h⁻³Mpc³), area of a filament (ρₗ/ρᵤ, h⁻²Mpc²) or length of a wall (ρ_A/ρᵤ, h⁻¹Mpc)",
+  measure: "mass of a node (h⁻³Mpc³), area of a filament (ρₗ/ρᵤ, h⁻²Mpc²), length of a wall (ρ_A/ρᵤ, h⁻¹Mpc), or cz of a catalogue object (km/s, in the chosen frame)",
   qmeasure: "measure in lattice units (Δq³, Δq², Δq)",
-  type: "structure type: 'void', 'kurtoparabolic', 'wall', 'filament', 'cluster'",
-  dim: "dimension: 0 node, 1 filament, 2 wall",
+  type: "'void', 'kurtoparabolic', 'wall', 'filament', 'cluster', or for the catalogues 'galaxy' and 'abell'",
+  dim: "dimension: 0 node, 1 filament, 2 wall, -1 catalogue object",
 };
 
 const ALIASES: Record<string, string> = { x: "sgx", y: "sgy", z: "sgz", r: "dist", distance_to_observer: "dist" };
 
-// the GLSL that defines each column, inside qSelect(pos, measure, type, dim)
+// the code that defines each column, inside qSelect(pos, measure, type, dim)
 const COLUMN_GLSL: Record<string, string> = {
   sgx: "float c_sgx = P.x;", sgy: "float c_sgy = P.y;", sgz: "float c_sgz = P.z;",
   dist: "float c_dist = length(P);",
@@ -40,6 +43,16 @@ const COLUMN_GLSL: Record<string, string> = {
   measure: "float c_measure = measure;",
   qmeasure: "float c_qmeasure = measure / pow(uDq, 3.0 - dim);",
   type: "float c_type = type;", dim: "float c_dim = dim;",
+};
+const COLUMN_JS: Record<string, string> = {
+  sgx: "const c_sgx = P[0];", sgy: "const c_sgy = P[1];", sgz: "const c_sgz = P[2];",
+  dist: "const c_dist = Math.hypot(P[0], P[1], P[2]);",
+  ra: "const c_ra = qLon(qApply(SG_TO_EQ, P));", dec: "const c_dec = qLat(qApply(SG_TO_EQ, P));",
+  glon: "const c_glon = qLon(qApply(SG_TO_GAL, P));", glat: "const c_glat = qLat(qApply(SG_TO_GAL, P));",
+  sgl: "const c_sgl = qLon(P);", sgb: "const c_sgb = qLat(P);",
+  measure: "const c_measure = measure;",
+  qmeasure: "const c_qmeasure = measure / Math.pow(dq, 3 - dim);",
+  type: "const c_type = type;", dim: "const c_dim = dim;",
 };
 
 const FRAMES: Record<string, number> = { ICRS: 0, FK5: 0, J2000: 0, GALACTIC: 1, SUPERGALACTIC: 2 };
@@ -64,10 +77,45 @@ vec3 qPoint(int frame, float lon, float lat) {
   return u;
 }
 float qAngle(vec3 a, vec3 b) { return atan(length(cross(a, b)), dot(a, b)) * Q_DEG; }
+float qContains(vec3 p, vec4 c) { return qAngle(p, c.xyz) <= c.w ? 1.0 : 0.0; }
 `;
 
+// the same helpers in JavaScript, with vectors as arrays and circles as [x, y, z, r]
+const DEG = 180 / Math.PI;
+const SG_TO_EQ = SG_TO.equatorial, SG_TO_GAL = SG_TO.galactic;
+const qApply = (M: number[][], v: number[]) => M.map(r => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]);
+const qApplyT = (M: number[][], v: number[]) => [0, 1, 2].map(k => M[0][k] * v[0] + M[1][k] * v[1] + M[2][k] * v[2]);
+const JS_ENV = {
+  SG_TO_EQ, SG_TO_GAL, qApply,
+  qLon: (v: number[]) => { const l = Math.atan2(v[1], v[0]) * DEG; return l < 0 ? l + 360 : l; },
+  qLat: (v: number[]) => Math.atan2(v[2], Math.hypot(v[0], v[1])) * DEG,
+  qPoint: (frame: number, lon: number, lat: number) => {
+    const a = lon / DEG, b = lat / DEG;
+    const u = [Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)];
+    return frame === 0 ? qApplyT(SG_TO_EQ, u) : frame === 1 ? qApplyT(SG_TO_GAL, u) : u;
+  },
+  qAngle: (a: number[], b: number[]) => {
+    const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    return Math.atan2(Math.hypot(c[0], c[1], c[2]), a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) * DEG;
+  },
+  qContains: (p: number[], c: number[]) => (JS_ENV.qAngle(p, c) <= c[3] ? 1 : 0),
+  qMod: (a: number, b: number) => a - b * Math.floor(a / b),
+  qSign: Math.sign,
+};
+
+type Target = "glsl" | "js";
+
+// target-specific spellings of the functions
+const MATH1: Record<string, [string, string]> = {
+  ABS: ["abs", "Math.abs"], SQRT: ["sqrt", "Math.sqrt"], EXP: ["exp", "Math.exp"], LOG: ["log", "Math.log"],
+  SIN: ["sin", "Math.sin"], COS: ["cos", "Math.cos"], TAN: ["tan", "Math.tan"], ASIN: ["asin", "Math.asin"],
+  ACOS: ["acos", "Math.acos"], ATAN: ["atan", "Math.atan"], FLOOR: ["floor", "Math.floor"],
+  CEILING: ["ceil", "Math.ceil"], ROUND: ["round", "Math.round"], SIGN: ["sign", "qSign"],
+  DEGREES: ["degrees", "57.29577951308232 *"], RADIANS: ["radians", "0.017453292519943295 *"],
+};
+
 type Kind = "num" | "bool" | "point" | "circle" | "string";
-interface Expr { kind: Kind; glsl: string; text?: string }
+interface Expr { kind: Kind; code: string; text?: string }
 
 export class QueryError extends Error {
   constructor(message: string, public position: number) { super(message); }
@@ -95,12 +143,42 @@ function tokenize(src: string): Token[] {
   return tokens;
 }
 
-const num = (x: string): string => (/[.eE]/.test(x) ? x : x + ".0");
-
 export interface Compiled { glsl: string; columns: string[] }
+
+/** A selection evaluated on the CPU, for a row at `pos` (box coordinates). */
+export type Predicate = (pos: ArrayLike<number>, measure: number, type: number, dim: number) => boolean;
 
 /** Compile an ADQL WHERE clause (or a full SELECT) into `bool qSelect(...)`. */
 export function compileQuery(source: string): Compiled {
+  const { body, columns } = parse(source, "glsl");
+  const decls = columns.map(c => "  " + COLUMN_GLSL[c]).join("\n");
+  return {
+    columns,
+    glsl: `bool qSelect(vec3 pos, float measure, float type, float dim) {
+  vec3 P = pos - uObserver;
+${decls}
+  return ${body};
+}`,
+  };
+}
+
+/** The same selection as a JavaScript function, given the observer and lattice spacing. */
+export function compileQueryJs(source: string, observer: Vec3, dq: number): Predicate {
+  const { body, columns } = parse(source, "js");
+  const decls = columns.map(c => COLUMN_JS[c]).join("\n");
+  const make = new Function("env", "observer", "dq", `
+    const { ${Object.keys(JS_ENV).join(", ")} } = env;
+    return (pos, measure, type, dim) => {
+      const P = [pos[0] - observer[0], pos[1] - observer[1], pos[2] - observer[2]];
+      ${decls}
+      return ${body};
+    };`);
+  return make(JS_ENV, observer, dq) as Predicate;
+}
+
+function parse(source: string, target: Target): { body: string; columns: string[] } {
+  const glsl = target === "glsl";
+  const num = (x: string): string => (glsl && !/[.eE]/.test(x) ? x + ".0" : x);
   let src = source.replace(/--[^\n]*/g, m => " ".repeat(m.length));
   let offset = 0;
   const sel = /^\s*select\b[\s\S]*?(\bwhere\b|$)/i.exec(src);
@@ -116,7 +194,7 @@ export function compileQuery(source: string): Compiled {
   const expectKw = (kw: string) => { if (!isKw(kw)) fail(`expected ${kw}`); i++; };
   const want = (e: Expr, kind: Kind, t: Token): string => {
     if (e.kind !== kind) fail(`expected a ${kind}, found a ${e.kind}`, t);
-    return e.glsl;
+    return e.code;
   };
 
   // `type = 'wall'` and friends: strings become structure type codes
@@ -124,23 +202,23 @@ export function compileQuery(source: string): Compiled {
     if (e.kind === "string") {
       const code = TYPES.indexOf(e.text!.toLowerCase() as (typeof TYPES)[number]);
       if (code < 0) fail(`unknown structure type '${e.text}'`, t);
-      return `${code}.0`;
+      return glsl ? `${code}.0` : `${code}`;
     }
     return want(e, "num", t);
   };
 
   const or = (): Expr => {
     let a = and();
-    while (isKw("OR")) { const t = tokens[++i]; const b = and(); a = { kind: "bool", glsl: `(${want(a, "bool", t)} || ${want(b, "bool", t)})` }; }
+    while (isKw("OR")) { const t = tokens[++i]; const b = and(); a = { kind: "bool", code: `(${want(a, "bool", t)} || ${want(b, "bool", t)})` }; }
     return a;
   };
   const and = (): Expr => {
     let a = not();
-    while (isKw("AND")) { const t = tokens[++i]; const b = not(); a = { kind: "bool", glsl: `(${want(a, "bool", t)} && ${want(b, "bool", t)})` }; }
+    while (isKw("AND")) { const t = tokens[++i]; const b = not(); a = { kind: "bool", code: `(${want(a, "bool", t)} && ${want(b, "bool", t)})` }; }
     return a;
   };
   const not = (): Expr => {
-    if (isKw("NOT")) { const t = tokens[++i]; return { kind: "bool", glsl: `(!${want(not(), "bool", t)})` }; }
+    if (isKw("NOT")) { const t = tokens[++i]; return { kind: "bool", code: `(!${want(not(), "bool", t)})` }; }
     return comparison();
   };
   const comparison = (): Expr => {
@@ -153,21 +231,21 @@ export function compileQuery(source: string): Compiled {
       i++;
       const x = asNumber(a, t0), lo = asNumber(additive(), t); expectKw("AND"); const hi = asNumber(additive(), t);
       const g = `(${x} >= ${lo} && ${x} <= ${hi})`;
-      return { kind: "bool", glsl: negate ? `(!${g})` : g };
+      return { kind: "bool", code: negate ? `(!${g})` : g };
     }
     if (isKw("IN")) {
       i++; expectOp("(");
       const x = asNumber(a, t0); const parts: string[] = [];
-      do { parts.push(`${x} == ${asNumber(additive(), peek())}`); } while (isOp(",") && ++i);
+      do { parts.push(`${x} ${glsl ? "==" : "==="} ${asNumber(additive(), peek())}`); } while (isOp(",") && ++i);
       expectOp(")");
       const g = `(${parts.join(" || ")})`;
-      return { kind: "bool", glsl: negate ? `(!${g})` : g };
+      return { kind: "bool", code: negate ? `(!${g})` : g };
     }
     if (peek().kind === "op" && ["=", "<>", "!=", "<", "<=", ">", ">="].includes(peek().text)) {
       const op = tokens[i++].text;
       const b = additive();
-      const glslOp = op === "=" ? "==" : op === "<>" ? "!=" : op;
-      return { kind: "bool", glsl: `(${asNumber(a, t0)} ${glslOp} ${asNumber(b, t)})` };
+      const glslOp = op === "=" ? (glsl ? "==" : "===") : op === "<>" || op === "!=" ? (glsl ? "!=" : "!==") : op;
+      return { kind: "bool", code: `(${asNumber(a, t0)} ${glslOp} ${asNumber(b, t)})` };
     }
     return a;
   };
@@ -175,7 +253,7 @@ export function compileQuery(source: string): Compiled {
     let a = multiplicative();
     while (isOp("+") || isOp("-")) {
       const t = tokens[i++]; const b = multiplicative();
-      a = { kind: "num", glsl: `(${want(a, "num", t)} ${t.text} ${want(b, "num", t)})` };
+      a = { kind: "num", code: `(${want(a, "num", t)} ${t.text} ${want(b, "num", t)})` };
     }
     return a;
   };
@@ -183,12 +261,12 @@ export function compileQuery(source: string): Compiled {
     let a = unary();
     while (isOp("*") || isOp("/")) {
       const t = tokens[i++]; const b = unary();
-      a = { kind: "num", glsl: `(${want(a, "num", t)} ${t.text} ${want(b, "num", t)})` };
+      a = { kind: "num", code: `(${want(a, "num", t)} ${t.text} ${want(b, "num", t)})` };
     }
     return a;
   };
   const unary = (): Expr => {
-    if (isOp("-")) { const t = tokens[i++]; return { kind: "num", glsl: `(-${want(unary(), "num", t)})` }; }
+    if (isOp("-")) { const t = tokens[i++]; return { kind: "num", code: `(-${want(unary(), "num", t)})` }; }
     if (isOp("+")) { i++; return unary(); }
     return primary();
   };
@@ -205,60 +283,49 @@ export function compileQuery(source: string): Compiled {
     if (f === undefined) fail(`unknown frame '${a.e.text}'; use 'ICRS', 'GALACTIC' or 'SUPERGALACTIC'`, a.t);
     return f;
   };
-  const MATH1: Record<string, string> = {
-    ABS: "abs", SQRT: "sqrt", EXP: "exp", LOG: "log", SIN: "sin", COS: "cos", TAN: "tan",
-    ASIN: "asin", ACOS: "acos", ATAN: "atan", FLOOR: "floor", CEILING: "ceil", ROUND: "round",
-    SIGN: "sign", DEGREES: "degrees", RADIANS: "radians", CBRT: "cbrt",
-  };
   const call = (name: string, t: Token): Expr => {
     const a = args();
     const n = (k: number) => want(a[k].e, "num", a[k].t);
+    const p = (k: number) => want(a[k].e, "point", a[k].t);
     const arity = (...ks: number[]) => { if (!ks.includes(a.length)) fail(`${name} takes ${ks.join(" or ")} arguments`, t); };
-    if (name in MATH1) {
-      arity(1);
-      if (name === "CBRT") return { kind: "num", glsl: `(sign(${n(0)}) * pow(abs(${n(0)}), 1.0 / 3.0))` };
-      return { kind: "num", glsl: `${MATH1[name]}(${n(0)})` };
-    }
+    const numeric = (code: string): Expr => ({ kind: "num", code });
+    if (name in MATH1) { arity(1); return numeric(`${MATH1[name][glsl ? 0 : 1]}(${n(0)})`); }
     switch (name) {
-      case "LOG10": arity(1); return { kind: "num", glsl: `(log(${n(0)}) / log(10.0))` };
-      case "POWER": arity(2); return { kind: "num", glsl: `pow(${n(0)}, ${n(1)})` };
-      case "MOD": arity(2); return { kind: "num", glsl: `mod(${n(0)}, ${n(1)})` };
-      case "ATAN2": arity(2); return { kind: "num", glsl: `atan(${n(0)}, ${n(1)})` };
-      case "PI": arity(0); return { kind: "num", glsl: "3.141592653589793" };
+      case "CBRT": arity(1); return numeric(glsl ? `(sign(${n(0)}) * pow(abs(${n(0)}), 1.0 / 3.0))` : `Math.cbrt(${n(0)})`);
+      case "LOG10": arity(1); return numeric(glsl ? `(log(${n(0)}) / log(10.0))` : `Math.log10(${n(0)})`);
+      case "POWER": arity(2); return numeric(`${glsl ? "pow" : "Math.pow"}(${n(0)}, ${n(1)})`);
+      case "MOD": arity(2); return numeric(`${glsl ? "mod" : "qMod"}(${n(0)}, ${n(1)})`);
+      case "ATAN2": arity(2); return numeric(`${glsl ? "atan" : "Math.atan2"}(${n(0)}, ${n(1)})`);
+      case "PI": arity(0); return numeric("3.141592653589793");
       case "POINT":
         arity(3);
-        return { kind: "point", glsl: `qPoint(${frame(a[0])}, ${n(1)}, ${n(2)})` };
-      case "CIRCLE":
+        return { kind: "point", code: `qPoint(${frame(a[0])}, ${n(1)}, ${n(2)})` };
+      case "CIRCLE": {
         arity(2, 4);
-        if (a.length === 2) return { kind: "circle", glsl: `vec4(${want(a[0].e, "point", a[0].t)}, ${n(1)})` };
-        return { kind: "circle", glsl: `vec4(qPoint(${frame(a[0])}, ${n(1)}, ${n(2)}), ${n(3)})` };
-      case "DISTANCE":
-        arity(2);
-        return { kind: "num", glsl: `qAngle(${want(a[0].e, "point", a[0].t)}, ${want(a[1].e, "point", a[1].t)})` };
-      case "CONTAINS": {
-        arity(2);
-        const c = want(a[1].e, "circle", a[1].t);
-        return { kind: "num", glsl: `(qAngle(${want(a[0].e, "point", a[0].t)}, (${c}).xyz) <= (${c}).w ? 1.0 : 0.0)` };
+        const [centre, r] = a.length === 2 ? [p(0), n(1)] : [`qPoint(${frame(a[0])}, ${n(1)}, ${n(2)})`, n(3)];
+        return { kind: "circle", code: glsl ? `vec4(${centre}, ${r})` : `[...${centre}, ${r}]` };
       }
+      case "DISTANCE": arity(2); return numeric(`qAngle(${p(0)}, ${p(1)})`);
+      case "CONTAINS": arity(2); return numeric(`qContains(${p(0)}, ${want(a[1].e, "circle", a[1].t)})`);
     }
     return fail(`unknown function ${name}`, t);
   };
   const primary = (): Expr => {
     const t = peek();
-    if (t.kind === "num") { i++; return { kind: "num", glsl: num(t.text) }; }
-    if (t.kind === "str") { i++; return { kind: "string", glsl: "", text: t.text }; }
+    if (t.kind === "num") { i++; return { kind: "num", code: num(t.text) }; }
+    if (t.kind === "str") { i++; return { kind: "string", code: "", text: t.text }; }
     if (isOp("(")) { i++; const e = or(); expectOp(")"); return e; }
     if (t.kind === "id") {
       i++;
       const upper = t.text.toUpperCase();
       if (isOp("(")) return call(upper, t);
-      if (upper === "TRUE") return { kind: "bool", glsl: "true" };
-      if (upper === "FALSE") return { kind: "bool", glsl: "false" };
+      if (upper === "TRUE") return { kind: "bool", code: "true" };
+      if (upper === "FALSE") return { kind: "bool", code: "false" };
       let col = t.text.toLowerCase();
       col = ALIASES[col] ?? col;
       if (!(col in COLUMN_GLSL)) fail(`unknown column "${t.text}"`, t);
       used.add(col);
-      return { kind: "num", glsl: `c_${col}` };
+      return { kind: "num", code: `c_${col}` };
     }
     return fail(t.kind === "eof" ? "unexpected end of query" : `unexpected "${t.text}"`, t);
   };
@@ -270,14 +337,5 @@ export function compileQuery(source: string): Compiled {
     if (peek().kind !== "eof") fail(`unexpected "${peek().text}"`);
     body = want(e, "bool", t);
   }
-  const columns = [...used];
-  const decls = columns.map(c => "  " + COLUMN_GLSL[c]).join("\n");
-  return {
-    columns,
-    glsl: `bool qSelect(vec3 pos, float measure, float type, float dim) {
-  vec3 P = pos - uObserver;
-${decls}
-  return ${body};
-}`,
-  };
+  return { body, columns: [...used] };
 }

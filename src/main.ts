@@ -4,6 +4,7 @@ import type { Web } from "./build";
 import { COLUMNS, QueryError } from "./query";
 import { ShaderError } from "./gl";
 import { fromSG, type Frame, type Vec3 } from "./coords";
+import { loadCatalogue, type CatalogueKind, type RedshiftFrame } from "./catalogues";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const num = (id: string) => Number($<HTMLInputElement>(id).value);
@@ -17,6 +18,8 @@ const QUERY_PRESETS: [string, string][] = [
   ["Everything", ""],
   ["Shell, 20–60 h⁻¹Mpc", "dist BETWEEN 20 AND 60"],
   ["Supergalactic slab, |SGZ| < 5", "ABS(sgz) < 5"],
+  ["Perseus–Pisces shell, 40–70 h⁻¹Mpc", "dist BETWEEN 40 AND 70"],
+  ["Catalogues only, within 80 h⁻¹Mpc", "type IN ('galaxy', 'abell') AND dist < 80"],
   ["Cone towards Fornax, 20°", "CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 54.62, -35.45, 20)) = 1\n  AND dist < 40"],
   ["Thick walls and everything else", "type <> 'wall' OR qmeasure > 4"],
   ["Outside the zone of avoidance", "SELECT * FROM web\nWHERE dist BETWEEN 10 AND 50\n  AND glat NOT BETWEEN -10 AND 10"],
@@ -33,6 +36,8 @@ const style: Style = {
   filamentAlpha: FILAMENT_STYLES.white.alpha, minFilament: 0, showFilaments: true,
   nodeSize: [2, 2.5, 10], nodeWorld: 0.2, nodesOnTop: false, nodeColour: [0.9, 0.1, 0.15, 0.9], showNodes: true, showGrid: true,
   background: [0.043, 0.051, 0.071],
+  showGalaxies: false, showAbell: false, labelAbell: true, labelGalaxies: true, galaxyLabelK: 8,
+  redshiftFrame: "local_group", markerScale: 1,
 };
 
 const canvas = $<HTMLCanvasElement>("canvas");
@@ -73,6 +78,13 @@ function readStyle() {
   // white stands out against the red–yellow walls; red goes with the classic blue look
   style.nodeColour = fs === FILAMENT_STYLES.red ? [0.9, 0.1, 0.15, 0.9] : [1, 1, 1, 0.9];
   style.showGrid = $<HTMLInputElement>("show-grid").checked;
+  style.showGalaxies = $<HTMLInputElement>("show-galaxies").checked;
+  style.showAbell = $<HTMLInputElement>("show-abell").checked;
+  style.labelAbell = $<HTMLInputElement>("label-abell").checked;
+  style.labelGalaxies = $<HTMLInputElement>("label-galaxies").checked;
+  style.galaxyLabelK = num("galaxy-label-k");
+  style.redshiftFrame = $<HTMLSelectElement>("redshift-frame").value as RedshiftFrame;
+  style.markerScale = num("marker-scale");
   $("dist-row").style.opacity = style.wallPalette === 1 ? "1" : "0.45";
   renderer.requestRender();
 }
@@ -80,6 +92,22 @@ for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>
   if (el.id.startsWith("sky-") || el.id.startsWith("obs-") || el.id === "file" || el.id === "query-presets") continue;
   el.addEventListener("input", readStyle);
 }
+
+// ------------------------------------------------------------------ catalogues, loaded when first shown
+
+const loading = new Map<CatalogueKind, Promise<void>>();
+function ensureCatalogue(kind: CatalogueKind) {
+  if (loading.has(kind)) return;
+  const status = $(kind === "galaxy" ? "galaxy-status" : "abell-status");
+  status.textContent = "loading…";
+  loading.set(kind, loadCatalogue(kind).then(
+    cat => { renderer.setCatalogue(kind, cat); status.textContent = `${cat.count.toLocaleString("en")}`; },
+    err => { status.textContent = String(err.message ?? err); loading.delete(kind); },
+  ));
+}
+$("show-galaxies").addEventListener("change", e => { if ((e.target as HTMLInputElement).checked) ensureCatalogue("galaxy"); });
+$("show-abell").addEventListener("change", e => { if ((e.target as HTMLInputElement).checked) ensureCatalogue("abell"); });
+renderer.labelCanvas = $<HTMLCanvasElement>("labels");
 
 // ------------------------------------------------------------------ view mode, sky centre, observer
 
@@ -328,6 +356,6 @@ $("copy-view").onclick = async () => {
 };
 
 // hooks for the smoke test
-Object.assign(window, { cosmicWeb: { renderer, load, setMode, applyQuery } });
+Object.assign(window, { cosmicWeb: { renderer, load, setMode, applyQuery, ensureCatalogue, readStyle } });
 showSkyCentre();
 readStyle();

@@ -107,8 +107,24 @@
         <label class="check"><input id="show-nodes" type="checkbox" checked /> show</label>
         <label>size <input id="node-size" type="range" min="0" max="4" step="0.05" value="1" /></label>
       </div>
-      <div class="row"><label class="check" title="Otherwise clusters are hidden behind nearer walls and filaments"><input id="nodes-on-top" type="checkbox" /> draw on top of walls</label></div>
+      <div class="row"><label class="check" title="Otherwise clusters and catalogue markers are hidden behind nearer walls and filaments"><input id="nodes-on-top" type="checkbox" /> draw markers on top of walls</label></div>
       <div class="row"><label class="check"><input id="show-grid" type="checkbox" checked /> sky grid and zone of avoidance</label></div>
+    </section>
+
+    <section>
+      <h2>Catalogues</h2>
+      <div class="row"><label class="check"><input id="show-galaxies" type="checkbox" /> 2MRS galaxies</label> <span id="galaxy-status" class="unit"></span></div>
+      <div class="row"><label class="check"><input id="show-abell" type="checkbox" /> Abell clusters</label> <span id="abell-status" class="unit"></span></div>
+      <div class="row"><label class="check"><input id="label-abell" type="checkbox" checked /> label clusters</label></div>
+      <div class="row"><label class="check"><input id="label-galaxies" type="checkbox" checked /> label galaxies with Kₛ &lt;</label> <input id="galaxy-label-k" type="number" step="0.5" value="8" /></div>
+      <div class="row"><label>redshift frame <select id="redshift-frame">
+        <option value="local_group">Local Group</option>
+        <option value="heliocentric">heliocentric</option>
+        <option value="cmb">CMB</option>
+      </select></label></div>
+      <div class="row"><label>marker size <input id="marker-scale" type="range" min="0.3" max="3" step="0.05" value="1" /></label></div>
+      <p class="muted note">Placed at d = cz/100 h⁻¹Mpc from the observer, so in redshift space. In the selection they are rows of type <code>'galaxy'</code> and <code>'abell'</code>, with cz as their measure.
+        2MRS: Huchra et al. (2012). Abell: Abell, Corwin &amp; Olowin (1989), redshifts from HEASARC.</p>
     </section>
 
     <section>
@@ -122,6 +138,7 @@
 
   <main>
     <canvas id="canvas"></canvas>
+    <canvas id="labels"></canvas>
     <div id="empty" class="empty">
       <p>Download a web from Zenodo, then drop the <code>.vtp</code> file anywhere on this page.</p>
     </div>

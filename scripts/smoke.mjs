@@ -66,6 +66,27 @@ try {
     cw.applyQuery();
   });
   await settle("sky_fornax");
+  // catalogues: the Perseus–Pisces shell, as in StructureFormation.jl's chapter
+  await page.click("#show-galaxies");
+  await page.click("#show-abell");
+  await page.waitForFunction(() => /\d/.test(document.getElementById("galaxy-status").textContent)
+    && /\d/.test(document.getElementById("abell-status").textContent), { timeout: 60_000 });
+  console.log("catalogues:", await page.$eval("#galaxy-status", e => e.textContent), "galaxies,",
+    await page.$eval("#abell-status", e => e.textContent), "Abell clusters");
+  await page.evaluate(() => {
+    const cw = window.cosmicWeb;
+    Object.assign(cw.renderer.sky, { frame: "equatorial", lon: 30, lat: 33, zoom: 1 });
+    document.getElementById("query").value = "dist BETWEEN 40 AND 70";
+    cw.applyQuery();
+  });
+  await settle("sky_catalogues");
+  await page.evaluate(() => {
+    const cw = window.cosmicWeb;
+    cw.setMode(0);
+    document.getElementById("query").value = "dist < 60";
+    cw.applyQuery();
+  });
+  await settle("3d_catalogues");
   const qerr = await page.evaluate(() => {
     document.getElementById("query").value = "dist BETWEEN 10 AND";
     window.cosmicWeb.applyQuery();
