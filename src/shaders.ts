@@ -12,6 +12,7 @@ precision highp usampler2D;
 
 uniform int uMode;          // 0: perspective, 1: sky map
 uniform mat4 uViewProj;
+uniform float uFocal;       // 1 / tan(fov / 2) of the perspective camera
 uniform vec3 uCamPos;
 uniform vec3 uObserver;
 uniform mat3 uSkyRot;       // world → camera frame (right, up, forward)
@@ -278,6 +279,7 @@ uniform float uMaxPointSize;
 out vec3 vPos;
 flat out vec2 vCell;
 flat out float vSize;
+flat out float vDepth;        // 3D: window depth of the sphere's front, so walls through the cluster don't slice it
 
 void main() {
   vec4 a = texelFetch(uNodes, texel(2 * gl_VertexID), 0);
@@ -291,7 +293,12 @@ void main() {
     if (uNodeWorld > 0.0) {
       // a sphere of fixed size in space: far clusters are drawn smaller
       float radius = uNodeWorld * pow(3.0 * max(a.w, 0.0) / (4.0 * PI), 1.0 / 3.0);
-      vSize = max(uNodeSize.x, radius * uViewProj[1][1] / max(gl_Position.w, 1e-6) * uViewport.y);
+      // the projected diameter in pixels: perspective, 1 / (distance along the view axis)
+      vSize = max(uNodeSize.x, radius * uFocal / max(gl_Position.w, 1e-6) * uViewport.y);
+      vec4 front = uViewProj * vec4(a.xyz + radius * normalize(uCamPos - a.xyz), 1.0);
+      vDepth = clamp(0.5 * front.z / front.w + 0.5, 0.0, 1.0);
+    } else {
+      vDepth = 0.5 * gl_Position.z / gl_Position.w + 0.5;
     }
   } else {
     vec3 c = skyFrame(a.xyz);
@@ -309,6 +316,7 @@ uniform vec4 uNodeColour;
 in vec3 vPos;
 flat in vec2 vCell;
 flat in float vSize;
+flat in float vDepth;
 out vec4 oColour;
 
 void main() {
@@ -319,6 +327,7 @@ void main() {
   float outline = clamp(0.2 * vSize, 0.4, 1.0);            // thin black outline, as in the thesis maps
   float fill = clamp(R - outline - r + 0.5, 0.0, 1.0);
   float cover = clamp(R - r + 0.5, 0.0, 1.0);
+  gl_FragDepth = uMode == 0 ? vDepth : gl_FragCoord.z;
   vec3 colour = uNodeColour.rgb;
   if (uMode == 0) {
     // shade the disc as a sphere lit from the viewer's upper left

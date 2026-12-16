@@ -168,6 +168,7 @@ export class Renderer {
     const common = {
       uMode: this.mode,
       uViewProj: this.orbit.viewProj(w / h, extent),
+      uFocal: 1 / Math.tan(this.orbit.fov / 2),
       uCamPos: this.orbit.eye(),
       uObserver: this.observer,
       uSkyRot: mat3Uniform(this.sky.basis()),

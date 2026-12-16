@@ -66,8 +66,8 @@ function readStyle() {
   style.showNodes = $<HTMLInputElement>("show-nodes").checked;
   const s = num("node-size");
   // marker sizes and colours of sky_scene and web_scene in StructureFormation.jl
-  // in 3D, a sphere of a fifth of the Lagrangian radius (about the virial radius), at least 1.5 px
-  style.nodeSize = renderer.mode === 1 ? [2 * s, 2.5 * s, 10] : [1.5, 0, 1];
+  // in 3D, a sphere of a fifth of the Lagrangian radius (about the virial radius), at least 3 px across
+  style.nodeSize = renderer.mode === 1 ? [2 * s, 2.5 * s, 10] : [3, 0, 1];
   style.nodeWorld = 0.2 * s;
   style.nodesOnTop = $<HTMLInputElement>("nodes-on-top").checked;
   // white stands out against the red–yellow walls; red goes with the classic blue look
