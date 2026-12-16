@@ -19,6 +19,7 @@ uniform vec3 uSkyView;      // map centre x, y and zoom
 uniform vec2 uViewport;     // pixels
 uniform float uSide;        // sky pass: -1 draws everything, +1 redraws primitives across the back seam
 uniform float uDepthScale;
+uniform float uSkyFar;      // sky map: the distance put at the far end of the depth range
 
 const float SQRT2 = 1.4142135623730951;
 const float PI = 3.141592653589793;
@@ -45,6 +46,9 @@ bool unwrap(inout float l, float lmin, float lmax) {
 }
 vec2 mapScale() { return vec2(uSkyView.z * uViewport.y / uViewport.x, uSkyView.z); }
 vec4 mapToClip(vec2 m) { return vec4((m - uSkyView.xy) * mapScale(), 0.0, 1.0); }
+// depth on the sky map: the distance to the observer (NDC, and window coordinates)
+float skyZ(float r) { return 1.999 * clamp(r / uSkyFar, 0.0, 1.0) - 0.9995; }
+float skyDepth(float r) { return 0.5 * skyZ(r) + 0.5; }
 vec2 clipToMap(vec2 c) { return c / mapScale() + uSkyView.xy; }
 // the world direction seen at map position m (inverse Hammer projection)
 vec3 mapDirection(vec2 m) {
@@ -141,6 +145,7 @@ void main() {
   if (!unwrap(l, min(la, min(lb, lc)), max(la, max(lb, lc)))) { gl_Position = CULLED; return; }
   vMap = hammer(l, c);
   gl_Position = mapToClip(vMap);
+  gl_Position.z = skyZ(length(c));
 }
 `;
 
@@ -170,6 +175,8 @@ void main() {
     }
   }
   if (!qSelect(pos, vFace.w, vType, 2.0)) discard;
+  // the depth test against the clusters uses the true distance on the sky map
+  gl_FragDepth = uMode == 1 ? skyDepth(distance(pos, uObserver)) : gl_FragCoord.z;
   vec3 d = pos - (uMode == 0 ? uCamPos : uObserver);
   float r = length(d);
   vec4 c = wallColour(vFace.w, dot(vFace.xyz, d / r), distance(pos, uObserver));
@@ -225,6 +232,8 @@ void main() {
     if (!unwrap(la, lo, hi) || !unwrap(lb, lo, hi)) { gl_Position = CULLED; return; }
     A = mapToClip(hammer(la, ca));
     B = mapToClip(hammer(lb, cb));
+    A.z = skyZ(length(ca));
+    B.z = skyZ(length(cb));
   }
   vec2 half_ = 0.5 * uViewport;
   vec2 sa = A.xy / A.w * half_, sb = B.xy / B.w * half_;
@@ -264,6 +273,8 @@ const NODE_VS = COMMON + /* glsl */ `
 uniform sampler2D uNodes;
 uniform float uMinNode;
 uniform vec3 uNodeSize;       // px: a + b * cbrt(measure / m0)
+uniform float uNodeWorld;     // 3D: radius in units of the Lagrangian radius cbrt(3m / 4π); 0 for pixel sizes
+uniform float uMaxPointSize;
 out vec3 vPos;
 flat out vec2 vCell;
 flat out float vSize;
@@ -274,12 +285,22 @@ void main() {
   vPos = a.xyz;
   vCell = vec2(a.w, b.w);
   vSize = uNodeSize.x + uNodeSize.y * pow(max(a.w, 0.0) / uNodeSize.z, 1.0 / 3.0);
-  gl_PointSize = vSize + 2.0;
   if (a.w < uMinNode) { gl_Position = CULLED; return; }
-  if (uMode == 0) { gl_Position = uViewProj * vec4(a.xyz, 1.0); return; }
-  vec3 c = skyFrame(a.xyz);
-  vec2 m = hammer(skyLon(c), c);
-  gl_Position = outsideMap(m) ? CULLED : mapToClip(m);
+  if (uMode == 0) {
+    gl_Position = uViewProj * vec4(a.xyz, 1.0);
+    if (uNodeWorld > 0.0) {
+      // a sphere of fixed size in space: far clusters are drawn smaller
+      float radius = uNodeWorld * pow(3.0 * max(a.w, 0.0) / (4.0 * PI), 1.0 / 3.0);
+      vSize = max(uNodeSize.x, radius * uViewProj[1][1] / max(gl_Position.w, 1e-6) * uViewport.y);
+    }
+  } else {
+    vec3 c = skyFrame(a.xyz);
+    vec2 m = hammer(skyLon(c), c);
+    gl_Position = outsideMap(m) ? CULLED : mapToClip(m);
+    gl_Position.z = skyZ(length(c));
+  }
+  vSize = min(vSize, uMaxPointSize - 2.0);
+  gl_PointSize = vSize + 2.0;
 }
 `;
 
@@ -298,7 +319,14 @@ void main() {
   float outline = clamp(0.2 * vSize, 0.4, 1.0);            // thin black outline, as in the thesis maps
   float fill = clamp(R - outline - r + 0.5, 0.0, 1.0);
   float cover = clamp(R - r + 0.5, 0.0, 1.0);
-  oColour = vec4(mix(vec3(0.0), uNodeColour.rgb, fill), uNodeColour.a * cover);
+  vec3 colour = uNodeColour.rgb;
+  if (uMode == 0) {
+    // shade the disc as a sphere lit from the viewer's upper left
+    vec2 q = clamp(r / max(R, 1e-3), 0.0, 1.0) * normalize(gl_PointCoord - 0.5 + 1e-6);
+    vec3 n = vec3(q.x, -q.y, sqrt(max(0.0, 1.0 - dot(q, q))));
+    colour *= 0.55 + 0.45 * max(0.0, dot(n, normalize(vec3(-0.4, 0.5, 0.75))));
+  }
+  oColour = vec4(mix(vec3(0.0), colour, fill), uNodeColour.a * cover);
 }
 `;
 
@@ -349,7 +377,7 @@ const COMPOSITE_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uAccum;
 uniform sampler2D uReveal;
-uniform vec3 uBackground;
+uniform sampler2D uOpaque;    // background and clusters
 out vec4 oColour;
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
@@ -357,7 +385,7 @@ void main() {
   float weight = texelFetch(uReveal, p, 0).r;
   float reveal = accum.a;                        // product of (1 - alpha)
   vec3 colour = accum.rgb / max(weight, 1e-6);
-  oColour = vec4(mix(colour, uBackground, reveal), 1.0);
+  oColour = vec4(mix(colour, texelFetch(uOpaque, p, 0).rgb, reveal), 1.0);
 }
 `;
 

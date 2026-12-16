@@ -73,11 +73,18 @@ export function dataTexture(
   return t;
 }
 
-/** Two float colour attachments for weighted blended OIT. */
+/**
+ * The scene targets: an opaque layer (background and clusters) with a depth
+ * buffer, and two float colour attachments for weighted blended OIT that share
+ * that depth buffer, so walls and filaments are hidden behind clusters.
+ */
 export class OitTarget {
   fbo: WebGLFramebuffer;
   accum: WebGLTexture;
   reveal: WebGLTexture;
+  opaqueFbo: WebGLFramebuffer;
+  opaque: WebGLTexture;
+  depth: WebGLRenderbuffer;
   width = 0;
   height = 0;
 
@@ -85,6 +92,9 @@ export class OitTarget {
     this.fbo = gl.createFramebuffer()!;
     this.accum = gl.createTexture()!;
     this.reveal = gl.createTexture()!;
+    this.opaqueFbo = gl.createFramebuffer()!;
+    this.opaque = gl.createTexture()!;
+    this.depth = gl.createRenderbuffer()!;
   }
 
   resize(width: number, height: number) {
@@ -99,12 +109,25 @@ export class OitTarget {
       const type = this.format === gl.RGBA32F ? gl.FLOAT : gl.HALF_FLOAT;
       gl.texImage2D(gl.TEXTURE_2D, 0, this.format, width, height, 0, gl.RGBA, type, null);
     }
+    gl.bindTexture(gl.TEXTURE_2D, this.opaque);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.opaqueFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.opaque, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
+    const opaqueStatus = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.accum, 0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.reveal, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
     const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (status !== gl.FRAMEBUFFER_COMPLETE) throw new Error(`OIT framebuffer incomplete (${status})`);
+    if (status !== gl.FRAMEBUFFER_COMPLETE || opaqueStatus !== gl.FRAMEBUFFER_COMPLETE)
+      throw new Error(`scene framebuffer incomplete (${status}, ${opaqueStatus})`);
   }
 
 }

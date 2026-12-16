@@ -22,14 +22,16 @@ export interface Style {
   filamentAlpha: [number, number];
   minFilament: number;             // lattice units (Δq²)
   showFilaments: boolean;
-  nodeSize: Vec3;                  // px: a + b cbrt(m / m0)
+  nodeSize: Vec3;                  // px: a + b cbrt(m / m0); in 3D with nodeWorld, a is the minimum
+  nodeWorld: number;               // 3D: radius in Lagrangian radii, 0 for pixel sizes
+  nodesOnTop: boolean;             // markers over everything, instead of hidden behind nearer walls
   nodeColour: [number, number, number, number];
   showNodes: boolean;
   showGrid: boolean;
   background: Vec3;
 }
 
-const INTS = ["uMode", "uWallPalette", "uSpace", "uPoints", "uTris", "uFaces", "uFilaments", "uNodes", "uAccum", "uReveal"];
+const INTS = ["uMode", "uWallPalette", "uSpace", "uPoints", "uTris", "uFaces", "uFilaments", "uNodes", "uAccum", "uReveal", "uOpaque"];
 
 export class Renderer {
   gl: WebGL2RenderingContext;
@@ -52,6 +54,7 @@ export class Renderer {
   private overlays: { lines: Lines; vao: WebGLVertexArrayObject; buffer: WebGLBuffer }[] = [];
   private emptyVao: WebGLVertexArrayObject;
   private weightMax: number;
+  private maxPointSize: number;
   private pending = false;
 
   constructor(public canvas: HTMLCanvasElement, public style: Style) {
@@ -63,6 +66,7 @@ export class Renderer {
     const float32 = !!gl.getExtension("EXT_float_blend");
     this.oit = new OitTarget(gl, float32 ? gl.RGBA32F : gl.RGBA16F);
     this.weightMax = float32 ? 1e3 : 30;
+    this.maxPointSize = (gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as Float32Array)[1];
     this.overlay = new Program(gl, shaders.overlay());
     this.composite = new Program(gl, shaders.composite());
     this.emptyVao = gl.createVertexArray()!;
@@ -135,6 +139,16 @@ export class Renderer {
     return this.orbit.distance + 0.5 * diag;
   }
 
+  /** The largest distance from the observer to a corner of the data. */
+  private skyFar(): number {
+    if (!this.web) return 1;
+    const [lo, hi] = this.web.meta.bounds;
+    let far = 1e-3;
+    for (let i = 0; i < 8; i++)
+      far = Math.max(far, Math.hypot(...[0, 1, 2].map(k => ((i >> k) & 1 ? hi[k] : lo[k]) - this.observer[k])));
+    return far;
+  }
+
   requestRender() {
     if (this.pending) return;
     this.pending = true;
@@ -161,6 +175,7 @@ export class Renderer {
       uViewport: [w, h],
       uSide: -1,
       uDepthScale: this.depthScale(),
+      uSkyFar: this.skyFar(),
       uWeightMax: this.weightMax,
       uSgToEq: mat3Uniform(SG_TO.equatorial),
       uSgToGal: mat3Uniform(SG_TO.galactic),
@@ -169,14 +184,37 @@ export class Renderer {
     const sides = this.mode === 1 ? [-1, 1] : [-1];
 
     gl.viewport(0, 0, w, h);
-    gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
 
-    // ---- transparent pass: walls and filaments into the OIT targets
+    // ---- opaque pass: background and clusters, writing depth
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.oit.opaqueFbo);
+    gl.clearColor(s.background[0], s.background[1], s.background[2], 1);
+    gl.clearDepth(1);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    const drawNodes = () => {
+      if (!this.web || !s.showNodes || this.web.nodes.count === 0) return;
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindVertexArray(this.emptyVao);
+      this.bindTextures();
+      this.node.use().set({
+        ...common, uNodes: 4, uMinNode: 0,
+        uNodeSize: [s.nodeSize[0] * dpr, s.nodeSize[1] * dpr, s.nodeSize[2]], uNodeColour: s.nodeColour,
+        uNodeWorld: this.mode === 0 ? s.nodeWorld : 0, uMaxPointSize: this.maxPointSize,
+      }, INTS);
+      gl.drawArrays(gl.POINTS, 0, this.web.nodes.count);
+    };
+    if (!s.nodesOnTop) drawNodes();
+
+    // ---- transparent pass: walls and filaments into the OIT targets, depth-tested against the clusters
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.oit.fbo);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1]);
     gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
+    gl.depthMask(false);
     if (this.web) {
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
@@ -203,16 +241,19 @@ export class Renderer {
       }
     }
 
-    // ---- composite over the background
+    // ---- composite the transparent layer over the opaque one
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.oit.accum);
     gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.oit.reveal);
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, this.oit.opaque);
     gl.bindVertexArray(this.emptyVao);
-    this.composite.use().set({ uAccum: 5, uReveal: 6, uBackground: s.background }, INTS);
+    this.composite.use().set({ uAccum: 5, uReveal: 6, uOpaque: 7 }, INTS);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    // ---- opaque-ish overlays on top
+    // ---- line overlays on top
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.overlay.use().set(common, INTS);
@@ -226,15 +267,7 @@ export class Renderer {
         gl.drawArrays(gl.LINES, 0, o.lines.count);
       }
     }
-    if (this.web && s.showNodes && this.web.nodes.count > 0) {
-      gl.bindVertexArray(this.emptyVao);
-      this.bindTextures();
-      this.node.use().set({
-        ...common, uNodes: 4, uMinNode: 0,
-        uNodeSize: [s.nodeSize[0] * dpr, s.nodeSize[1] * dpr, s.nodeSize[2]], uNodeColour: s.nodeColour,
-      }, INTS);
-      gl.drawArrays(gl.POINTS, 0, this.web.nodes.count);
-    }
+    if (s.nodesOnTop) drawNodes();
     gl.bindVertexArray(null);
     this.onFrame(performance.now() - t0);
   }

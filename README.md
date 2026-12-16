@@ -32,7 +32,13 @@ node scripts/smoke.mjs path/to/web.vtp out/   # headless check + screenshots (ne
   print on white: there darker means denser). Red or white filaments with
   logarithmic width; cluster markers sized by `cbrt(mass)`.
 - **Transparency** is order independent (weighted blended OIT, McGuire &
-  Bavoil 2013), so millions of translucent walls need no sorting.
+  Bavoil 2013), so millions of translucent walls need no sorting. Clusters
+  are drawn first as opaque markers into a depth buffer that the walls and
+  filaments are tested against, so nearer walls veil them and farther ones
+  do not cover them; on the sky map the depth is the distance to the
+  observer. In 3D, clusters are shaded spheres of a fifth of their
+  Lagrangian radius, so distant ones are smaller. "Draw on top of walls"
+  restores the marker style of the thesis maps.
 - **Selection in ADQL**, compiled to GLSL and evaluated per pixel, so
   conditions on position cut walls and filaments exactly (`by = :cut`):
 

@@ -49,6 +49,8 @@ try {
   };
 
   await settle("3d");
+  await page.evaluate(() => { const o = window.cosmicWeb.renderer.orbit; o.distance *= 0.25; });
+  await settle("3d_close");
   await page.evaluate(() => {
     const cw = window.cosmicWeb;
     cw.setMode(1);
