@@ -1,0 +1,85 @@
+# Cosmic web viewer
+
+A static, browser-only viewer for the adhesion-model cosmic web written by
+`write_vtp` in [StructureFormation.jl](../StructureFormation.jl). Download a
+`.vtp` file (e.g. from Zenodo), drop it on the page, and explore it in 3D or as
+a Hammer sky map seen from the observer. Nothing is uploaded: the file is read
+in a Web Worker and drawn with WebGL2.
+
+```sh
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # static site in dist/, deployable anywhere (GitHub Pages, …)
+node scripts/smoke.mjs path/to/web.vtp out/   # headless check + screenshots (needs a build)
+```
+
+## What it does
+
+- **Reads VTK PolyData** with appended raw data, uncompressed or zlib
+  (`compress = true`), with UInt32 or UInt64 headers: nodes as verts,
+  filaments as lines, walls as polygons, and the cell data `type`,
+  `measure` (and `velocity`), and the field data `L`, `N`, `time`.
+- **3D view**: orbit (drag), pan (right/shift-drag), zoom (wheel).
+- **Sky map**: the Hammer projection of Scam's `Camera(observer, observer +
+  centre, north)`, centred on any RA/Dec, l/b or SGL/SGB (drag to move, wheel
+  to zoom, double-click to centre), with the RA/Dec grid, galactic plane and
+  zone of avoidance of the thesis maps. Primitives across the back seam are
+  drawn on both sides of the map.
+- **Palettes** from `web_graphics.md`: `wall_palette` (density), `distance_palette`
+  and the classic blue `wall_material`; red or white filaments with
+  logarithmic width; cluster markers sized by `cbrt(mass)`.
+- **Transparency** is order independent (weighted blended OIT, McGuire &
+  Bavoil 2013), so millions of translucent walls need no sorting.
+- **Selection in ADQL**, compiled to GLSL and evaluated per pixel, so
+  conditions on position cut walls and filaments exactly (`by = :cut`):
+
+  ```sql
+  SELECT * FROM web
+  WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 54.62, -35.45, 20)) = 1
+    AND dist BETWEEN 10 AND 40
+    AND (type <> 'wall' OR qmeasure > 4)
+  ```
+
+  Columns: `sgx sgy sgz` (relative to the observer), `dist`, `ra dec`,
+  `glon glat`, `sgl sgb`, `measure`, `qmeasure` (lattice units), `type`, `dim`.
+- **Export**: PNG, and the view (camera, observer, query, style) as JSON, to
+  redo a view at publication quality with Scam.
+
+## How it is built
+
+TypeScript, Vite and plain WebGL2; the only runtime dependency is `fflate`
+(zlib). No Rust/wasm and no three.js: nearly all the work happens in shaders.
+
+| file | role |
+|---|---|
+| `src/vtp.ts` | VTP parser (XML header + appended binary) |
+| `src/build.ts` | fan-triangulates walls, splits polylines, packs texture tables |
+| `src/worker.ts` | runs both off the main thread |
+| `src/shaders.ts` | projections, palettes, OIT; all geometry is fetched by `gl_VertexID` |
+| `src/query.ts` | ADQL subset → GLSL `qSelect(pos, measure, type, dim)` |
+| `src/renderer.ts` | OIT pass, composite, overlays, nodes |
+| `src/camera.ts`, `src/coords.ts`, `src/overlay.ts` | cameras, sky frames, grid lines |
+
+The renderer has no vertex buffers: points, triangles (`a, b, c, face`),
+faces (normal, measure, centroid, type), filaments and nodes are RGBA float/uint
+textures 4096 texels wide, and each vertex shader looks its data up. The 66 MB
+KIGEN slab (1.9 M points, 1.2 M walls → 3.6 M triangles, 408 k filaments)
+takes about 140 MB of GPU memory and loads in about 1.5 s.
+
+In the sky map, each wall pixel is placed exactly: the line of sight through
+the pixel is intersected with the wall's plane, so queries, distances and
+colours are right even for walls spanning many degrees.
+
+## Not yet done
+
+- **Coverage of large nearby walls on the sky map.** Their pixels are placed
+  correctly, but a triangle drawn with straight edges on the map can miss part
+  of its true, curved footprint. Fix: subdivide triangles larger than ~1° on
+  the sky (once per observer, in the worker).
+- **Offline compression / merging small faces.** A Julia step that merges
+  coplanar neighbouring walls of similar density (never across a filament)
+  and writes quantised, meshopt-compressed data would shrink files and
+  overdraw. The viewer reads the plain VTP for now.
+- **ADQL**: `BOX`, `POLYGON`, `INTERSECTS`, velocity columns, `TOP`; labels
+  on the map; picking a structure to inspect it.
+- Filaments on the sky map are straight in map space (fine for short segments).

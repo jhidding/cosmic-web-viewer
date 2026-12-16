@@ -1,0 +1,22 @@
+{
+  "name": "cosmic-web-viewer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A static WebGL2 viewer for adhesion-model cosmic web VTP files",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "check": "tsc --noEmit",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.2.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}

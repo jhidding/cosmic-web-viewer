@@ -1,0 +1,114 @@
+// The two views: an orbiting perspective camera, and a Hammer sky map seen from
+// the observer, centred on a direction with the frame's north up (like
+// `sky_view` in StructureFormation.jl).
+
+import { type Vec3, type Frame, type Mat3, cross, unit, dot, toSG, fromSG, transpose, apply } from "./coords";
+
+export type Mat4 = Float32Array;
+
+function multiply(a: Mat4, b: Mat4): Mat4 {
+  const out = new Float32Array(16);
+  for (let c = 0; c < 4; c++)
+    for (let r = 0; r < 4; r++)
+      out[4 * c + r] = a[r] * b[4 * c] + a[4 + r] * b[4 * c + 1] + a[8 + r] * b[4 * c + 2] + a[12 + r] * b[4 * c + 3];
+  return out;
+}
+
+function perspective(fovy: number, aspect: number, near: number, far: number): Mat4 {
+  const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+  return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0]);
+}
+
+function lookAt(eye: Vec3, target: Vec3, up: Vec3): Mat4 {
+  const z = unit([eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]]);
+  const x = unit(cross(up, z));
+  const y = cross(z, x);
+  return new Float32Array([
+    x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0,
+    -dot(x, eye), -dot(y, eye), -dot(z, eye), 1,
+  ]);
+}
+
+export class Orbit {
+  target: Vec3 = [0, 0, 0];
+  distance = 100;
+  yaw = -Math.PI / 4;       // around SGZ
+  pitch = Math.PI / 6;
+  fov = (45 * Math.PI) / 180;
+
+  eye(): Vec3 {
+    const c = Math.cos(this.pitch);
+    return [
+      this.target[0] + this.distance * c * Math.cos(this.yaw),
+      this.target[1] + this.distance * c * Math.sin(this.yaw),
+      this.target[2] + this.distance * Math.sin(this.pitch),
+    ];
+  }
+
+  viewProj(aspect: number, extent: number): Mat4 {
+    const near = Math.max(1e-3, this.distance * 1e-3);
+    const far = this.distance + 2 * extent;
+    return multiply(perspective(this.fov, aspect, near, far), lookAt(this.eye(), this.target, [0, 0, 1]));
+  }
+
+  rotate(dx: number, dy: number) {
+    this.yaw -= dx * 0.005;
+    this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch + dy * 0.005));
+  }
+
+  /** Move the target in the view plane by a drag of (dx, dy) pixels on a canvas `h` pixels high. */
+  pan(dx: number, dy: number, h: number) {
+    const s = (2 * this.distance * Math.tan(this.fov / 2)) / h;
+    const e = this.eye();
+    const f = unit([this.target[0] - e[0], this.target[1] - e[1], this.target[2] - e[2]]);
+    const r = unit(cross(f, [0, 0, 1]));
+    const u = cross(r, f);
+    for (let k = 0; k < 3; k++) this.target[k] += s * (-dx * r[k] + dy * u[k]);
+  }
+
+  zoom(factor: number) { this.distance *= factor; }
+}
+
+export class Sky {
+  frame: Frame = "equatorial";
+  lon = 0;
+  lat = 0;
+  zoom = 1;                  // relative to the whole map fitting the canvas
+
+  /** Rows right, up, forward, as in Scam's Camera(observer, observer + centre, north). */
+  basis(): Mat3 {
+    const forward = toSG(this.frame, this.lon, this.lat);
+    const north = toSG(this.frame, 0, 90);
+    const right = unit(cross(forward, north));
+    return [right, cross(right, forward), forward];
+  }
+
+  /** The zoom factor for the uniform: map units to clip space. */
+  scale(width: number, height: number): number {
+    const aspect = width / height;
+    return this.zoom * Math.min(aspect / (2 * Math.SQRT2 * 1.03), 1 / (Math.SQRT2 * 1.03));
+  }
+
+  /** Drag the map by (dx, dy) pixels: the content follows the pointer. */
+  drag(dx: number, dy: number, width: number, height: number) {
+    const degPerPx = (2 / (height * this.scale(width, height))) * (180 / Math.PI);
+    this.lon = (((this.lon + (dx * degPerPx) / Math.max(0.05, Math.cos((this.lat * Math.PI) / 180))) % 360) + 360) % 360;
+    this.lat = Math.max(-89.9, Math.min(89.9, this.lat + dy * degPerPx));
+  }
+
+  /** The supergalactic direction at canvas pixel (px, py), or null outside the map. */
+  direction(px: number, py: number, width: number, height: number): Vec3 | null {
+    const s = this.scale(width, height);
+    const x = ((2 * px) / width - 1) * (width / height) / s;
+    const y = (1 - (2 * py) / height) / s;
+    const q = 1 - (x / 4) ** 2 - (y / 2) ** 2;
+    if ((x / (2 * Math.SQRT2)) ** 2 + (y / Math.SQRT2) ** 2 > 1) return null;
+    const z = Math.sqrt(q);
+    const lambda = 2 * Math.atan2(z * x, 2 * (2 * z * z - 1));
+    const phi = Math.asin(Math.max(-1, Math.min(1, z * y)));
+    const local: Vec3 = [Math.cos(phi) * Math.sin(lambda), Math.sin(phi), Math.cos(phi) * Math.cos(lambda)];
+    return apply(transpose(this.basis()), local);
+  }
+
+  centreIn(frame: Frame): [number, number] { return fromSG(frame, toSG(this.frame, this.lon, this.lat)); }
+}

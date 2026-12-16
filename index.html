@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cosmic web viewer</title>
+  <link rel="icon" href="data:," />
+</head>
+<body>
+  <aside id="panel">
+    <header>
+      <h1>Cosmic web viewer</h1>
+      <p class="sub">Adhesion-model walls, filaments and clusters, from a VTK PolyData file.</p>
+    </header>
+
+    <section>
+      <label id="drop" class="drop" for="file">
+        <strong>Drop a <code>.vtp</code> file</strong>
+        <span>or click to choose one. The file stays on your computer.</span>
+        <input id="file" type="file" accept=".vtp" hidden />
+      </label>
+      <div id="progress" class="muted" hidden></div>
+      <dl id="info" class="info" hidden></dl>
+    </section>
+
+    <section>
+      <h2>View</h2>
+      <div class="segmented" role="radiogroup">
+        <button id="mode-3d" class="on" data-mode="0">3D</button>
+        <button id="mode-sky" data-mode="1">Sky map</button>
+      </div>
+      <div id="sky-controls" hidden>
+        <div class="row">
+          <label>Centre <select id="sky-frame">
+            <option value="equatorial">RA, Dec</option>
+            <option value="galactic">l, b</option>
+            <option value="supergalactic">SGL, SGB</option>
+          </select></label>
+        </div>
+        <div class="row">
+          <label>lon <input id="sky-lon" type="number" step="any" value="0" /></label>
+          <label>lat <input id="sky-lat" type="number" step="any" value="0" /></label>
+        </div>
+        <div class="row presets" id="sky-presets"></div>
+      </div>
+      <div class="row">
+        <label title="The observer, in box coordinates (h⁻¹Mpc)">Observer
+          <input id="obs-x" type="number" step="any" />
+          <input id="obs-y" type="number" step="any" />
+          <input id="obs-z" type="number" step="any" />
+        </label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Selection <span class="muted">(ADQL)</span></h2>
+      <textarea id="query" rows="4" spellcheck="false" placeholder="dist BETWEEN 20 AND 60 AND type = 'wall'"></textarea>
+      <div class="row">
+        <button id="apply" class="primary">Apply <kbd>Ctrl ⏎</kbd></button>
+        <select id="query-presets"><option value="">Examples…</option></select>
+      </div>
+      <div id="query-error" class="error" hidden></div>
+      <details>
+        <summary>Columns and functions</summary>
+        <dl id="columns" class="columns"></dl>
+        <p class="muted">Functions: <code>POINT</code>, <code>CIRCLE</code>, <code>CONTAINS</code>, <code>DISTANCE</code>
+          (frames <code>'ICRS'</code>, <code>'GALACTIC'</code>, <code>'SUPERGALACTIC'</code>), <code>ABS</code>, <code>SQRT</code>,
+          <code>LOG</code>, <code>LOG10</code>, <code>POWER</code>, <code>MOD</code>, trigonometry, <code>DEGREES</code>, <code>RADIANS</code>.
+          Conditions on position are evaluated per pixel, so walls and filaments are cut exactly.</p>
+      </details>
+    </section>
+
+    <section>
+      <h2>Walls</h2>
+      <div class="row">
+        <label class="check"><input id="show-walls" type="checkbox" checked /> show</label>
+        <select id="wall-palette">
+          <option value="0">density (thesis)</option>
+          <option value="1">distance</option>
+          <option value="2">classic blue</option>
+        </select>
+      </div>
+      <div class="row"><label>density <input id="dens-lo" type="number" step="any" value="5" /> – <input id="dens-hi" type="number" step="any" value="10" /> <span class="unit">h⁻¹Mpc</span></label></div>
+      <div class="row" id="dist-row"><label>distance <input id="dist-lo" type="number" step="any" value="10" /> – <input id="dist-hi" type="number" step="any" value="60" /> <span class="unit">h⁻¹Mpc</span></label></div>
+      <div class="row"><label>opacity <input id="wall-opacity" type="range" min="0" max="2" step="0.01" value="1" /></label></div>
+      <div class="row"><label title="Walls thinner than this are not drawn (lattice units)">hide below <input id="min-wall" type="number" step="any" min="0" value="0" /> <span class="unit">Δq</span></label></div>
+    </section>
+
+    <section>
+      <h2>Filaments</h2>
+      <div class="row">
+        <label class="check"><input id="show-filaments" type="checkbox" checked /> show</label>
+        <select id="filament-style">
+          <option value="red">red (3D)</option>
+          <option value="white">white (sky map)</option>
+        </select>
+      </div>
+      <div class="row"><label>scale <input id="fil-lo" type="number" step="any" value="2" /> – <input id="fil-hi" type="number" step="any" value="150" /> <span class="unit">Δq²</span></label></div>
+      <div class="row"><label>width <input id="fil-width" type="range" min="0.2" max="4" step="0.05" value="1" /></label></div>
+      <div class="row"><label title="Filaments with a smaller cross-section are not drawn">hide below <input id="min-filament" type="number" step="any" min="0" value="0" /> <span class="unit">Δq²</span></label></div>
+    </section>
+
+    <section>
+      <h2>Clusters</h2>
+      <div class="row">
+        <label class="check"><input id="show-nodes" type="checkbox" checked /> show</label>
+        <label>size <input id="node-size" type="range" min="0" max="4" step="0.05" value="1" /></label>
+      </div>
+      <div class="row"><label class="check"><input id="show-grid" type="checkbox" checked /> sky grid and zone of avoidance</label></div>
+    </section>
+
+    <section>
+      <h2>Export</h2>
+      <div class="row">
+        <button id="save-png">Save PNG</button>
+        <button id="copy-view" title="Camera, observer, selection and style as JSON, to reproduce in Julia">Copy view JSON</button>
+      </div>
+    </section>
+  </aside>
+
+  <main>
+    <canvas id="canvas"></canvas>
+    <div id="empty" class="empty">
+      <p>Download a web from Zenodo, then drop the <code>.vtp</code> file anywhere on this page.</p>
+    </div>
+    <footer id="status"><span id="cursor"></span><span id="timing"></span></footer>
+  </main>
+
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
