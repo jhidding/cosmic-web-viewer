@@ -1,0 +1,312 @@
+{
+ "description": "Named voids of the atlas of the Local Universe (Hidding 2018, appendix A), labelled after Fairall (1998), from the positions of the labels on the 27 supergalactic slices (pp. 348 ff.) of the mean of 25 KIGEN realisations. Supergalactic coordinates relative to the Local Group, in h^-1 Mpc. centre: the mean of the label positions. axes: three semi-axis vectors along SGX, SGY and SGZ, from the span of the labels (plus half the 15 h^-1 Mpc slice spacing along an axis on which the void was sliced), at least 10 h^-1 Mpc. A first estimate by eye, not a fit to the density.",
+ "voids": [
+  {
+   "name": "Andromeda Void",
+   "centre": [-15, -6, 0],
+   "axes": [[10.0, 0.0, 0.0], [0.0, 10.0, 0.0], [0.0, 0.0, 10.0]],
+   "semi_axes": [10.0, 10.0, 10.0],
+   "atlas_labels": [
+    {"slice": "SGX = -15", "position": [-15, -6, 0]}
+   ]
+  },
+  {
+   "name": "Aquarius Void",
+   "centre": [-3.2, -29.6, 26.8],
+   "axes": [[22.5, 0.0, 0.0], [0.0, 10.0, 0.0], [0.0, 0.0, 10.5]],
+   "semi_axes": [22.5, 10.0, 10.5],
+   "atlas_labels": [
+    {"slice": "SGX = -15", "position": [-15, -29, 24]},
+    {"slice": "SGX = +0", "position": [0, -30, 27]},
+    {"slice": "SGX = +15", "position": [15, -29, 27]},
+    {"slice": "SGY = -30", "position": [-11, -30, 26]},
+    {"slice": "SGZ = +30", "position": [-5, -30, 30]}
+   ]
+  },
+  {
+   "name": "Canes Venatici Void",
+   "centre": [0, 32, 5],
+   "axes": [[10.0, 0.0, 0.0], [0.0, 10.0, 0.0], [0.0, 0.0, 10.0]],
+   "semi_axes": [10.0, 10.0, 10.0],
+   "atlas_labels": [
+    {"slice": "SGX = +0", "position": [0, 32, 5]}
+   ]
+  },
+  {
+   "name": "Canis Major Void",
+   "centre": [-2.2, -4, -46.1],
+   "axes": [[30.0, 0.0, 0.0], [0.0, 26.0, 0.0], [0.0, 0.0, 18.5]],
+   "semi_axes": [30.0, 26.0, 18.5],
+   "atlas_labels": [
+    {"slice": "SGX = -30", "position": [-30, -4, -38]},
+    {"slice": "SGX = -15", "position": [-15, -4, -40]},
+    {"slice": "SGX = +0", "position": [0, 7, -48]},
+    {"slice": "SGX = +15", "position": [15, 0, -43]},
+    {"slice": "SGY = -30", "position": [-13, -30, -48]},
+    {"slice": "SGY = +0", "position": [14, 0, -47]},
+    {"slice": "SGZ = -60", "position": [4, 3, -60]},
+    {"slice": "SGZ = -45", "position": [7, -4, -45]}
+   ]
+  },
+  {
+   "name": "Columba Void",
+   "centre": [-7.8, -47.2, -53.7],
+   "axes": [[15.0, 0.0, 0.0], [0.0, 15.5, 0.0], [0.0, 0.0, 15.0]],
+   "semi_axes": [15.0, 15.5, 15.0],
+   "atlas_labels": [
+    {"slice": "SGX = -15", "position": [-15, -44, -54]},
+    {"slice": "SGX = +0", "position": [0, -44, -53]},
+    {"slice": "SGY = -60", "position": [0, -60, -56]},
+    {"slice": "SGY = -45", "position": [-15, -45, -54]},
+    {"slice": "SGZ = -60", "position": [-10, -44, -60]},
+    {"slice": "SGZ = -45", "position": [-7, -46, -45]}
+   ]
+  },
+  {
+   "name": "Coma Void",
+   "centre": [-9.5, 44.5, 2],
+   "axes": [[10.0, 0.0, 0.0], [0.0, 10.0, 0.0], [0.0, 0.0, 10.0]],
+   "semi_axes": [10.0, 10.0, 10.0],
+   "atlas_labels": [
+    {"slice": "SGY = +45", "position": [-10, 45, 4]},
+    {"slice": "SGZ = +0", "position": [-9, 44, 0]}
+   ]
+  },
+  {
+   "name": "Corona Borealis Void",
+   "centre": [8.2, 26.6, 40.4],
+   "axes": [[15.0, 0.0, 0.0], [0.0, 14.0, 0.0], [0.0, 0.0, 15.0]],
+   "semi_axes": [15.0, 14.0, 15.0],
+   "atlas_labels": [
+    {"slice": "SGX = +0", "position": [0, 33, 45]},
+    {"slice": "SGX = +15", "position": [15, 20, 37]},
+    {"slice": "SGY = +30", "position": [7, 30, 45]},
+    {"slice": "SGZ = +30", "position": [8, 22, 30]},
+    {"slice": "SGZ = +45", "position": [11, 28, 45]}
+   ]
+  },
+  {
+   "name": "Corvus Void",
+   "centre": [-12.3, 34, -13.3],
+   "axes": [[10.0, 0.0, 0.0], [0.0, 10.5, 0.0], [0.0, 0.0, 11.0]],
+   "semi_axes": [10.0, 10.5, 11.0],
+   "atlas_labels": [
+    {"slice": "SGX = -15", "position": [-15, 36, -9]},
+    {"slice": "SGY = +30", "position": [-10, 30, -16]},
+    {"slice": "SGZ = -15", "position": [-12, 36, -15]}
+   ]
+  },
+  {
+   "name": "Eridanus Void",
+   "centre": [-17, -21.5, -14.2],
+   "axes": [[10.5, 0.0, 0.0], [0.0, 15.0, 0.0], [0.0, 0.0, 10.0]],
+   "semi_axes": [10.5, 15.0, 10.0],
+   "atlas_labels": [
+    {"slice": "SGX = -15", "position": [-15, -22, -14]},
+    {"slice": "SGY = -30", "position": [-15, -30, -16]},
+    {"slice": "SGY = -15", "position": [-21, -15, -12]},
+    {"slice": "SGZ = -15", "position": [-17, -19, -15]}
+   ]
+  },
+  {
+   "name": "Gemini Void",
+   "centre": [22.2, 1.2, -17.7],
+   "axes": [[15.0, 0.0, 0.0], [0.0, 22.5, 0.0], [0.0, 0.0, 13.5]],
+   "semi_axes": [15.0, 22.5, 13.5],
+   "atlas_labels": [
+    {"slice": "SGX = +15", "position": [15, 0, -14]},
+    {"slice": "SGX = +30", "position": [30, 5, -26]},
+    {"slice": "SGY = -15", "position": [20, -15, -17]},
+    {"slice": "SGY = +0", "position": [21, 0, -17]},
+    {"slice": "SGY = +15", "position": [30, 15, -17]},
+    {"slice": "SGZ = -15", "position": [17, 2, -15]}
+   ]
+  },
+  {
+   "name": "Hercules Void",
+   "centre": [-2.8, 56, 34.8],
+   "axes": [[11.5, 0.0, 0.0], [0.0, 15.0, 0.0], [0.0, 0.0, 15.0]],
+   "semi_axes": [11.5, 15.0, 15.0],
+   "atlas_labels": [
+    {"slice": "SGX = +0", "position": [0, 58, 30]},
+    {"slice": "SGY = +45", "position": [-3, 45, 35]},
+    {"slice": "SGY = +60", "position": [-8, 60, 34]},
+    {"slice": "SGZ = +30", "position": [-2, 58, 30]},
+    {"slice": "SGZ = +45", "position": [-1, 59, 45]}
+   ]
+  },
+  {
+   "name": "Hydra Void",
+   "centre": [-41.2, 34.8, -30.4],
+   "axes": [[12.0, 0.0, 0.0], [0.0, 12.5, 0.0], [0.0, 0.0, 22.5]],
+   "semi_axes": [12.0, 12.5, 22.5],
+   "atlas_labels": [
+    {"slice": "SGX = -45", "position": [-45, 40, -37]},
+    {"slice": "SGY = +30", "position": [-39, 30, -25]},
+    {"slice": "SGZ = -45", "position": [-45, 38, -45]},
+    {"slice": "SGZ = -30", "position": [-41, 35, -30]},
+    {"slice": "SGZ = -15", "position": [-36, 31, -15]}
+   ]
+  },
+  {
+   "name": "Leo Void",
+   "centre": [12.4, 41.6, -8.4],
+   "axes": [[10.0, 0.0, 0.0], [0.0, 16.0, 0.0], [0.0, 0.0, 15.0]],
+   "semi_axes": [10.0, 16.0, 15.0],
+   "atlas_labels": [
+    {"slice": "SGX = +15", "position": [15, 47, -7]},
+    {"slice": "SGY = +30", "position": [12, 30, -10]},
+    {"slice": "SGY = +45", "position": [13, 45, -10]},
+    {"slice": "SGZ = -15", "position": [11, 39, -15]},
+    {"slice": "SGZ = +0", "position": [11, 47, 0]}
+   ]
+  },
+  {
+   "name": "Local Void",
+   "centre": [11.3, -6.7, 17.9],
+   "axes": [[22.5, 0.0, 0.0], [0.0, 30.0, 0.0], [0.0, 0.0, 18.5]],
+   "semi_axes": [22.5, 30.0, 18.5],
+   "atlas_labels": [
+    {"slice": "SGX = +0", "position": [0, -6, 13]},
+    {"slice": "SGX = +15", "position": [15, -6, 15]},
+    {"slice": "SGX = +30", "position": [30, -6, 8]},
+    {"slice": "SGY = -30", "position": [21, -30, 30]},
+    {"slice": "SGY = -15", "position": [1, -15, 16]},
+    {"slice": "SGY = +0", "position": [6, 0, 14]},
+    {"slice": "SGY = +15", "position": [9, 15, 20]},
+    {"slice": "SGZ = +15", "position": [10, -5, 15]},
+    {"slice": "SGZ = +30", "position": [10, -7, 30]}
+   ]
+  },
+  {
+   "name": "Microscopium Void",
+   "centre": [-21, -0.1, 32],
+   "axes": [[15.0, 0.0, 0.0], [0.0, 22.5, 0.0], [0.0, 0.0, 22.5]],
+   "semi_axes": [15.0, 22.5, 22.5],
+   "atlas_labels": [
+    {"slice": "SGX = -30", "position": [-30, -4, 35]},
+    {"slice": "SGX = -15", "position": [-15, -1, 34]},
+    {"slice": "SGY = -15", "position": [-20, -15, 36]},
+    {"slice": "SGY = +0", "position": [-20, 0, 34]},
+    {"slice": "SGY = +15", "position": [-19, 15, 27]},
+    {"slice": "SGZ = +15", "position": [-24, 2, 15]},
+    {"slice": "SGZ = +30", "position": [-20, 1, 30]},
+    {"slice": "SGZ = +45", "position": [-20, 1, 45]}
+   ]
+  },
+  {
+   "name": "Pegasus Void",
+   "centre": [18.8, -39.8, 40.5],
+   "axes": [[16.0, 0.0, 0.0], [0.0, 16.0, 0.0], [0.0, 0.0, 12.0]],
+   "semi_axes": [16.0, 16.0, 12.0],
+   "atlas_labels": [
+    {"slice": "SGX = +15", "position": [15, -45, 42]},
+    {"slice": "SGX = +30", "position": [30, -28, 36]},
+    {"slice": "SGY = -45", "position": [17, -45, 39]},
+    {"slice": "SGZ = +45", "position": [13, -41, 45]}
+   ]
+  },
+  {
+   "name": "Pisces Void",
+   "centre": [43.5, -60, 2.5],
+   "axes": [[10.0, 0.0, 0.0], [0.0, 10.0, 0.0], [0.0, 0.0, 10.0]],
+   "semi_axes": [10.0, 10.0, 10.0],
+   "atlas_labels": [
+    {"slice": "SGX = +45", "position": [45, -60, 0]},
+    {"slice": "SGY = -60", "position": [42, -60, 5]}
+   ]
+  },
+  {
+   "name": "Sculptor Void",
+   "centre": [-12.2, -49.7, 5.2],
+   "axes": [[22.5, 0.0, 0.0], [0.0, 15.0, 0.0], [0.0, 0.0, 15.0]],
+   "semi_axes": [22.5, 15.0, 15.0],
+   "atlas_labels": [
+    {"slice": "SGX = -15", "position": [-15, -45, 3]},
+    {"slice": "SGX = +0", "position": [0, -46, 4]},
+    {"slice": "SGY = -60", "position": [-30, -60, 7]},
+    {"slice": "SGY = -45", "position": [-11, -45, 2]},
+    {"slice": "SGZ = +0", "position": [-9, -48, 0]},
+    {"slice": "SGZ = +15", "position": [-8, -54, 15]}
+   ]
+  },
+  {
+   "name": "Sculptor B Void",
+   "centre": [-39.4, -44, -7.4],
+   "axes": [[15.0, 0.0, 0.0], [0.0, 16.5, 0.0], [0.0, 0.0, 15.0]],
+   "semi_axes": [15.0, 16.5, 15.0],
+   "atlas_labels": [
+    {"slice": "SGX = -45", "position": [-45, -42, -10]},
+    {"slice": "SGX = -30", "position": [-30, -55, -8]},
+    {"slice": "SGY = -45", "position": [-40, -45, -4]},
+    {"slice": "SGZ = -15", "position": [-41, -41, -15]},
+    {"slice": "SGZ = +0", "position": [-41, -37, 0]}
+   ]
+  },
+  {
+   "name": "Taurus Void",
+   "centre": [41.2, -27.8, -27.6],
+   "axes": [[22.5, 0.0, 0.0], [0.0, 12.0, 0.0], [0.0, 0.0, 10.0]],
+   "semi_axes": [22.5, 12.0, 10.0],
+   "atlas_labels": [
+    {"slice": "SGX = +30", "position": [30, -27, -26]},
+    {"slice": "SGX = +45", "position": [45, -24, -27]},
+    {"slice": "SGX = +60", "position": [60, -33, -30]},
+    {"slice": "SGY = -30", "position": [31, -30, -25]},
+    {"slice": "SGZ = -30", "position": [40, -25, -30]}
+   ]
+  },
+  {
+   "name": "Trans Tully Void",
+   "centre": [22.6, -7.8, 58.4],
+   "axes": [[15.0, 0.0, 0.0], [0.0, 15.0, 0.0], [0.0, 0.0, 10.0]],
+   "semi_axes": [15.0, 15.0, 10.0],
+   "atlas_labels": [
+    {"slice": "SGX = +15", "position": [15, -7, 57]},
+    {"slice": "SGX = +30", "position": [30, -10, 58]},
+    {"slice": "SGY = -15", "position": [23, -15, 57]},
+    {"slice": "SGY = +0", "position": [18, 0, 60]},
+    {"slice": "SGZ = +60", "position": [27, -7, 60]}
+   ]
+  },
+  {
+   "name": "Ursa Major Void",
+   "centre": [35, 42, -20.5],
+   "axes": [[12.5, 0.0, 0.0], [0.0, 10.0, 0.0], [0.0, 0.0, 13.0]],
+   "semi_axes": [12.5, 10.0, 13.0],
+   "atlas_labels": [
+    {"slice": "SGX = +30", "position": [30, 35, -26]},
+    {"slice": "SGZ = -15", "position": [40, 49, -15]}
+   ]
+  },
+  {
+   "name": "Ursa Minor Void",
+   "centre": [33.4, 46.9, 22.1],
+   "axes": [[18.5, 0.0, 0.0], [0.0, 22.5, 0.0], [0.0, 0.0, 26.0]],
+   "semi_axes": [18.5, 22.5, 26.0],
+   "atlas_labels": [
+    {"slice": "SGX = +30", "position": [30, 44, 24]},
+    {"slice": "SGX = +45", "position": [45, 60, 8]},
+    {"slice": "SGY = +30", "position": [33, 30, 11]},
+    {"slice": "SGY = +45", "position": [23, 45, 22]},
+    {"slice": "SGZ = +15", "position": [34, 44, 15]},
+    {"slice": "SGZ = +30", "position": [34, 53, 30]},
+    {"slice": "SGZ = +45", "position": [35, 52, 45]}
+   ]
+  },
+  {
+   "name": "Virgo Void",
+   "centre": [-21.3, 31.2, 21.7],
+   "axes": [[22.5, 0.0, 0.0], [0.0, 13.5, 0.0], [0.0, 0.0, 15.0]],
+   "semi_axes": [22.5, 13.5, 15.0],
+   "atlas_labels": [
+    {"slice": "SGX = -30", "position": [-30, 34, 18]},
+    {"slice": "SGX = -15", "position": [-15, 31, 21]},
+    {"slice": "SGX = +0", "position": [0, 24, 22]},
+    {"slice": "SGY = +30", "position": [-27, 30, 24]},
+    {"slice": "SGZ = +15", "position": [-26, 32, 15]},
+    {"slice": "SGZ = +30", "position": [-30, 36, 30]}
+   ]
+  }
+ ]
+}

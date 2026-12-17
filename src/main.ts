@@ -6,6 +6,7 @@ import { COLUMNS, QueryError } from "./query";
 import { ShaderError } from "./gl";
 import { fromSG, type Frame, type Vec3 } from "./coords";
 import { loadCatalogue, type CatalogueKind, type RedshiftFrame } from "./catalogues";
+import { loadVoids } from "./voids";
 import { PALETTES, rampCss } from "./palettes";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -49,7 +50,7 @@ const style: Style = {
   background: [0.043, 0.051, 0.071],
   showGalaxies: false, showAbell: false, showLandmarks: true, labelAbell: true, labelGalaxies: true, galaxyLabelK: 8,
   redshiftFrame: "local_group", markerScale: 1,
-  catalogueColour: { galaxy: [0.45, 0.8, 1], abell: [0.55, 1, 0.45] }, landmarkColour: [1, 1, 1], depthCue: 0.6, wallShading: 0.5,
+  catalogueColour: { galaxy: [0.45, 0.8, 1], abell: [0.55, 1, 0.45] }, landmarkColour: [1, 1, 1], showVoids: false, voidColour: [0.8, 0.66, 1], depthCue: 0.6, wallShading: 0.5,
 };
 
 const canvas = $<HTMLCanvasElement>("canvas");
@@ -100,6 +101,8 @@ function readStyle() {
   style.nodeColour = [...colour("node-colour"), 0.9];
   style.catalogueColour = { galaxy: colour("galaxy-colour"), abell: colour("abell-colour") };
   style.landmarkColour = colour("landmark-colour");
+  style.showVoids = $<HTMLInputElement>("show-voids").checked;
+  style.voidColour = colour("void-colour");
   style.showGrid = $<HTMLInputElement>("show-grid").checked;
   style.showGalaxies = $<HTMLInputElement>("show-galaxies").checked;
   style.showAbell = $<HTMLInputElement>("show-abell").checked;
@@ -133,6 +136,18 @@ function ensureCatalogue(kind: CatalogueKind) {
 }
 $("show-galaxies").addEventListener("change", e => { if ((e.target as HTMLInputElement).checked) ensureCatalogue("galaxy"); });
 $("show-abell").addEventListener("change", e => { if ((e.target as HTMLInputElement).checked) ensureCatalogue("abell"); });
+
+let voidsLoading: Promise<void> | null = null;
+function ensureVoids() {
+  if (voidsLoading) return;
+  const status = $("void-status");
+  status.textContent = "loading…";
+  voidsLoading = loadVoids().then(
+    cat => { renderer.setVoids(cat); status.textContent = `${cat.voids.length}`; },
+    err => { status.textContent = String(err.message ?? err); voidsLoading = null; },
+  );
+}
+$("show-voids").addEventListener("change", e => { if ((e.target as HTMLInputElement).checked) ensureVoids(); });
 renderer.labelCanvas = $<HTMLCanvasElement>("labels");
 
 // ------------------------------------------------------------------ view mode, sky centre, observer
@@ -358,12 +373,8 @@ function show(web: Web, file: File, ms: number) {
   fileName = file.name;
   const m = web.meta;
   const [lo, hi] = m.bounds;
-  const dq = m.L && m.N ? m.L / m.N : 1;
-  const observer: Vec3 = m.L && m.N
-    ? [m.L / 2 - dq / 2, m.L / 2 - dq / 2, m.L / 2 - dq / 2]       // as in StructureFormation.jl's KIGEN chapters
-    : [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
-  renderer.setObserver(observer);
   renderer.setWeb(web);
+  renderer.setObserver(renderer.localGroup);   // at L/2 - Δq/2, as in StructureFormation.jl's KIGEN chapters
   renderer.orbit.target = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
   renderer.orbit.distance = 1.1 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
   showObserver();
@@ -610,6 +621,7 @@ function applyView(v: SavedView) {
   readStyle();
   if ($<HTMLInputElement>("show-galaxies").checked) ensureCatalogue("galaxy");
   if ($<HTMLInputElement>("show-abell").checked) ensureCatalogue("abell");
+  if ($<HTMLInputElement>("show-voids").checked) ensureVoids();
   if ($<HTMLInputElement>("turntable").checked) requestAnimationFrame(turn);
   // the selection: recompiled if it changed, and reloaded from a large file if it or the observer changed
   if ($<HTMLTextAreaElement>("query").value !== renderer.query) applyQuery();

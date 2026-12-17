@@ -92,6 +92,13 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   they are rows of type `'galaxy'` and `'abell'`, with cz as their measure,
   and the labels follow the selection too: the query is compiled to
   JavaScript as well as to GLSL.
+- **Named voids** of the atlas in the author's thesis (Hidding 2018, appendix A),
+  labelled after Fairall (1998): 24 ellipsoids in real space around the Local
+  Group, each drawn as its three principal ellipses with its name, in 3D and
+  on the sky map, when its centre is in the selection. They were read by eye
+  from the labels of the atlas slices, so they are a first estimate; the
+  catalogue (`public/catalogues/voids.json`) is a copy of
+  StructureFormation.jl's `data/void_atlas.json`.
 - **Export**: PNG, and the view (camera, observer, query, style) as JSON, to
   redo a view at publication quality with Scam.
 - **Saved views**: every setting of the panel, the selection, the observer
@@ -99,7 +106,8 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   downloaded as a `.json` file and opened again, on another computer too.
 
 The catalogues are in `public/catalogues/` (1.5 MB, loaded when first shown);
-`node scripts/fetch_catalogues.mjs` downloads and converts them again.
+`node scripts/fetch_catalogues.mjs` downloads and converts 2MRS and Abell
+again (the voids are copied from StructureFormation.jl by hand).
 
 ## How it is built
 
@@ -114,6 +122,7 @@ TypeScript, Vite and plain WebGL2; the only runtime dependency is `fflate`
 | `src/shaders.ts` | projections, palettes, OIT; all geometry is fetched by `gl_VertexID` |
 | `src/query.ts` | ADQL subset → GLSL `qSelect(pos, measure, type, dim)`, and the same in JavaScript |
 | `src/catalogues.ts`, `src/labels.ts` | 2MRS and Abell positions, label placement |
+| `src/landmarks.ts`, `src/voids.ts` | named clusters; the named voids of the thesis atlas |
 | `src/renderer.ts` | OIT pass, composite, overlays, nodes |
 | `src/camera.ts`, `src/coords.ts`, `src/overlay.ts` | cameras, sky frames, grid lines |
 

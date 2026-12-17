@@ -12,6 +12,7 @@ import { namedClusters } from "./landmarks";
 import { PALETTES, rampStops } from "./palettes";
 import { Orbit, Sky } from "./camera";
 import { skyGrid, mapOutline, boxLines, type Lines } from "./overlay";
+import { voidLines, voidPosition, type VoidCatalogue } from "./voids";
 
 export interface Style {
   wallColourBy: 0 | 1 | 2;         // density, distance, flat
@@ -45,6 +46,8 @@ export interface Style {
   markerScale: number;
   catalogueColour: Record<CatalogueKind, Vec3>;
   landmarkColour: Vec3;
+  showVoids: boolean;              // the named voids of the thesis atlas
+  voidColour: Vec3;
   depthCue: number;                // 0 (off) to 1: desaturate and fade with depth
   wallShading: number;             // 0 (unlit) to 1
 }
@@ -64,6 +67,7 @@ const DEPTH_SAMPLE = 20_000;
 const INTS = ["uMode", "uColourBy", "uWallStyle", "uSpace", "uPoints", "uTris", "uFaces", "uFilaments", "uNodes", "uAccum", "uReveal", "uOpaque", "uCatalogue", "uRing"];
 
 interface LoadedCatalogue { cat: Catalogue; texture: WebGLTexture | null; count: number; key: string }
+interface Overlay { lines: Lines; vao: WebGLVertexArrayObject; buffer: WebGLBuffer }
 
 export class Renderer {
   gl: WebGL2RenderingContext;
@@ -90,7 +94,10 @@ export class Renderer {
   private composite: Program;
   private oit: OitTarget;
   private textures: WebGLTexture[] = [];
-  private overlays: { lines: Lines; vao: WebGLVertexArrayObject; buffer: WebGLBuffer }[] = [];
+  private overlays: Overlay[] = [];
+  private voids: VoidCatalogue | null = null;
+  private voidOverlays: { key: string; list: Overlay[] } = { key: "", list: [] };
+  private predicateVersion = 0;
   private emptyVao: WebGLVertexArrayObject;
   private weightMax: number;
   private maxPointSize: number;
@@ -126,6 +133,7 @@ export class Renderer {
 
   private updatePredicate() {
     this.predicate = compileQueryJs(this.query, this.observer, this.dq);
+    this.predicateVersion++;
     this.updateContent();
   }
 
@@ -260,25 +268,64 @@ export class Renderer {
   }
 
   private setOverlays(list: Lines[]) {
+    this.overlays.forEach(o => this.freeOverlay(o));
+    this.overlays = list.map(lines => this.uploadOverlay(lines));
+  }
+
+  private freeOverlay(o: Overlay) {
+    this.gl.deleteVertexArray(o.vao);
+    this.gl.deleteBuffer(o.buffer);
+  }
+
+  private uploadOverlay(lines: Lines): Overlay {
     const gl = this.gl;
-    this.overlays.forEach(o => { gl.deleteVertexArray(o.vao); gl.deleteBuffer(o.buffer); });
-    this.overlays = list.map(lines => {
-      const vao = gl.createVertexArray()!;
-      const buffer = gl.createBuffer()!;
-      gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, lines.data, gl.STATIC_DRAW);
-      const p = this.overlay.program;
-      const attrib = (name: string, size: number, offset: number) => {
-        const l = gl.getAttribLocation(p, name);
-        if (l < 0) return;
-        gl.enableVertexAttribArray(l);
-        gl.vertexAttribPointer(l, size, gl.FLOAT, false, 40, offset);
-      };
-      attrib("aPos", 3, 0); attrib("aOther", 3, 12); attrib("aColour", 4, 24);
-      gl.bindVertexArray(null);
-      return { lines, vao, buffer };
-    });
+    const vao = gl.createVertexArray()!;
+    const buffer = gl.createBuffer()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, lines.data, gl.STATIC_DRAW);
+    const p = this.overlay.program;
+    const attrib = (name: string, size: number, offset: number) => {
+      const l = gl.getAttribLocation(p, name);
+      if (l < 0) return;
+      gl.enableVertexAttribArray(l);
+      gl.vertexAttribPointer(l, size, gl.FLOAT, false, 40, offset);
+    };
+    attrib("aPos", 3, 0); attrib("aOther", 3, 12); attrib("aColour", 4, 24);
+    gl.bindVertexArray(null);
+    return { lines, vao, buffer };
+  }
+
+  /** Show the named voids, or hide them with null. */
+  setVoids(cat: VoidCatalogue | null) {
+    this.voids = cat;
+    this.voidOverlays.key = "";
+    this.requestRender();
+  }
+
+  /**
+   * Where the Local Group is in the box: as in StructureFormation.jl's KIGEN
+   * chapters, at L/2 - Δq/2 on each axis; the centre of the data otherwise.
+   */
+  get localGroup(): Vec3 {
+    const m = this.web?.meta;
+    if (!m) return [0, 0, 0];
+    if (m.L && m.N) { const c = m.L / 2 - m.L / m.N / 2; return [c, c, c]; }
+    const [lo, hi] = m.bounds;
+    return [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+  }
+
+  /** The ellipses of the voids whose centre is in the selection, rebuilt when that or their colour changes. */
+  private voidOverlayList(): Overlay[] {
+    if (!this.voids || !this.style.showVoids) return [];
+    const lg = this.localGroup, colour = this.style.voidColour;
+    const key = `${this.predicateVersion}|${this.observer.join(",")}|${lg.join(",")}|${colour.join(",")}`;
+    if (this.voidOverlays.key !== key) {
+      this.voidOverlays.list.forEach(o => this.freeOverlay(o));
+      const shown = this.voids.voids.filter(v => this.predicate(voidPosition(v, lg), 0, 0, 3));
+      this.voidOverlays = { key, list: [voidLines(shown, lg, this.observer, colour, 0), voidLines(shown, lg, this.observer, colour, 1)].map(l => this.uploadOverlay(l)) };
+    }
+    return this.voidOverlays.list;
   }
 
   get dq(): number {
@@ -436,9 +483,10 @@ export class Renderer {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.overlay.use().set(common, INTS);
-    for (const o of this.overlays) {
+    const voids = this.voidOverlayList();
+    for (const o of [...this.overlays, ...voids]) {
       const sky = o.lines.space !== 0;
-      if (sky !== (this.mode === 1) || (o.lines.space === 1 && !s.showGrid)) continue;
+      if (sky !== (this.mode === 1) || (o.lines.space === 1 && !s.showGrid && !voids.includes(o))) continue;
       this.overlay.set({ uSpace: o.lines.space }, INTS);
       gl.bindVertexArray(o.vao);
       for (const side of o.lines.space === 1 ? sides : [-1]) {
@@ -498,6 +546,18 @@ export class Renderer {
       }
     }
     if (s.showLandmarks) out.push(...this.landmarkCandidates(cw, ch));
+    if (s.showVoids && this.voids) {
+      const lg = this.localGroup, colour = labelCss(s.voidColour);
+      for (const v of this.voids.voids) {
+        const pos = voidPosition(v, lg);
+        if (!this.predicate(pos, 0, 0, 3)) continue;
+        const xy = this.project(pos);
+        if (!xy || xy[0] < 0 || xy[0] > cw || xy[1] < 0 || xy[1] > ch) continue;
+        // the larger voids first, after the clusters
+        const size = Math.cbrt(v.axes.reduce((a, x) => a * Math.hypot(...x), 1));
+        out.push({ x: xy[0], y: xy[1], text: v.name, colour, offset: 0, italic: true, centred: true, priority: 500 + size });
+      }
+    }
     return out.sort((a, b) => b.priority - a.priority);
   }
 

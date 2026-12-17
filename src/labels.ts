@@ -10,6 +10,8 @@ export interface LabelCandidate {
   offset: number;         // CSS pixels from the anchor (the marker radius)
   italic?: boolean;
   bold?: boolean;
+  /** centred on the anchor, as the void names of the atlas, instead of beside it */
+  centred?: boolean;
   /** a marker drawn with the label, whether or not the label fits */
   glyph?: "diamond" | "star";
 }
@@ -57,7 +59,7 @@ export function drawLabels(canvas: HTMLCanvasElement, labels: LabelCandidate[], 
     if (n >= max) break;
     ctx.font = `${l.italic ? "italic " : ""}${l.bold ? "600 12px" : "11px"} system-ui, sans-serif`;
     const tw = ctx.measureText(l.text).width;
-    const x = l.x + l.offset + 2, y = l.y;
+    const x = l.centred ? l.x - tw / 2 : l.x + l.offset + 2, y = l.y;
     const box: [number, number, number, number] = [x - 2, y - 7, x + tw + 2, y + 7];
     if (box[2] < 0 || box[0] > canvas.clientWidth || box[3] < 0 || box[1] > canvas.clientHeight || overlaps(box)) continue;
     placed.push(box);
