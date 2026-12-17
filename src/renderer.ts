@@ -38,6 +38,7 @@ export interface Style {
   showNodes: boolean;
   showGrid: boolean;
   background: Vec3;
+  light: boolean;                  // a light background: dark lines, labels and halos
   showGalaxies: boolean;
   showAbell: boolean;
   showLandmarks: boolean;          // the Local Group and well-known clusters, named
@@ -64,8 +65,8 @@ export const CATALOGUE_STYLE: Record<CatalogueKind, { alpha: number; size: [numb
   abell: { alpha: 0.95, size: [8, 8] },
 };
 
-/** A CSS colour for labels: the marker colour, a little lighter so small text stays legible. */
-const labelCss = (c: Vec3) => `rgb(${c.map(x => Math.round(255 * (0.8 * x + 0.2))).join(", ")})`;
+/** A CSS colour for labels: the marker colour, a little lighter (darker on a light background) so small text stays legible. */
+const labelCss = (c: Vec3, light: boolean) => `rgb(${c.map(x => Math.round(255 * (light ? 0.8 * x : 0.8 * x + 0.2))).join(", ")})`;
 
 /** Points of the selection the depth cue's range is measured from. */
 const DEPTH_SAMPLE = 20_000;
@@ -126,7 +127,7 @@ export class Renderer {
     this.composite = new Program(gl, shaders.composite());
     this.emptyVao = gl.createVertexArray()!;
     this.setQuery("");
-    this.setOverlays([skyGrid(), mapOutline()]);
+    this.updateOverlays();
   }
 
   /** Compile a new selection; throws QueryError or ShaderError and keeps the old one. */
@@ -265,16 +266,24 @@ export class Renderer {
     this.textures = tables.map(t => dataTexture(gl, TEX_WIDTH, t.height, t.data));
     this.web = web;
     this.updatePredicate();
-    this.setOverlays([skyGrid(), mapOutline(), boxLines(web.meta.bounds[0] as Vec3, web.meta.bounds[1] as Vec3, this.observer)]);
+    this.updateOverlays();
     this.requestRender();
   }
 
   setObserver(o: Vec3) {
     this.observer = o;
     this.updatePredicate();
-    if (this.web) this.setOverlays([skyGrid(), mapOutline(), boxLines(this.web.meta.bounds[0] as Vec3, this.web.meta.bounds[1] as Vec3, o)]);
+    this.updateOverlays();
     this.requestRender();
   }
+
+  /** The grid, the map outline and the box, in the ink of the background. */
+  private updateOverlays() {
+    const light = this.style.light, b = this.web?.meta.bounds;
+    this.overlaysLight = light;
+    this.setOverlays([skyGrid(light), mapOutline(light), ...(b ? [boxLines(b[0] as Vec3, b[1] as Vec3, this.observer, light)] : [])]);
+  }
+  private overlaysLight = false;
 
   private setOverlays(list: Lines[]) {
     this.overlays.forEach(o => this.freeOverlay(o));
@@ -419,6 +428,7 @@ export class Renderer {
 
   render() {
     const gl = this.gl, s = this.style;
+    if (s.light !== this.overlaysLight) this.updateOverlays();
     const t0 = performance.now();
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(1, Math.round(this.canvas.clientWidth * dpr)), h = Math.max(1, Math.round(this.canvas.clientHeight * dpr));
@@ -556,7 +566,7 @@ export class Renderer {
     if (s.nodesOnTop) { drawNodes(); drawCatalogues(); }
     gl.bindVertexArray(null);
     this.lastViewProj = common.uViewProj;
-    if (this.labelCanvas) drawLabels(this.labelCanvas, this.labelCandidates());
+    if (this.labelCanvas) drawLabels(this.labelCanvas, this.labelCandidates(), this.style.light);
     this.onFrame(performance.now() - t0);
   }
 
@@ -600,13 +610,13 @@ export class Renderer {
         const xy = this.project(pos);
         if (!xy || xy[0] < 0 || xy[0] > cw || xy[1] < 0 || xy[1] > ch) continue;
         const radius = 0.5 * (st.size[0] + st.size[1] * cat.size[i]) * s.markerScale;
-        out.push({ x: xy[0], y: xy[1], text: name, colour: labelCss(s.catalogueColour[kind]), offset: radius, italic: kind === "galaxy",
+        out.push({ x: xy[0], y: xy[1], text: name, colour: labelCss(s.catalogueColour[kind], s.light), offset: radius, italic: kind === "galaxy",
                    priority: (kind === "abell" ? 100 : 0) + cat.priority[i] });
       }
     }
     if (s.showLandmarks) out.push(...this.landmarkCandidates(cw, ch));
     if (s.showVoids && this.voids) {
-      const lg = this.localGroup, colour = labelCss(s.voidColour);
+      const lg = this.localGroup, colour = labelCss(s.voidColour, s.light);
       for (const v of this.voids.voids) {
         const pos = voidPosition(v, lg);
         if (!this.predicate(pos, 0, 0, 3)) continue;
@@ -618,7 +628,7 @@ export class Renderer {
       }
     }
     if (s.showMinima && this.minima) {
-      const lg = this.localGroup, colour = labelCss(s.minimaColour);
+      const lg = this.localGroup, colour = labelCss(s.minimaColour, s.light);
       const [lo, hi] = this.web?.meta.bounds ?? [[-Infinity, -Infinity, -Infinity], [Infinity, Infinity, Infinity]];
       for (const m of this.minima.minima) {
         const pos = voidPosition(m, lg);

@@ -28,13 +28,17 @@ const steps = (a: number, b: number, d: number) => {
   return out;
 };
 
+/** Black lines on a light background, white ones on a dark one. */
+const ink = (light: boolean, alpha: number): RGBA => (light ? [0, 0, 0, alpha] : [1, 1, 1, alpha]);
+
 /** The RA/Dec grid every 30°/30°, the galactic plane and the zone of avoidance. */
-export function skyGrid(): Lines {
+export function skyGrid(light = false): Lines {
   const g = new LineBuilder();
-  const grid: RGBA = [1, 1, 1, 0.3];
+  const grid = ink(light, 0.3);
+  const zoa: [number, number, number] = light ? [0.85, 0.4, 0] : [1, 0.6, 0.2];
   for (const ra of steps(0, 330, 30)) g.polyline(steps(-89, 89, 0.5).map(d => toSG("equatorial", ra, d)), grid);
   for (const dec of [-60, -30, 0, 30, 60])
-    g.polyline(steps(0, 360, 0.5).map(a => toSG("equatorial", a, dec)), dec === 0 ? [1, 1, 1, 0.5] : grid);
+    g.polyline(steps(0, 360, 0.5).map(a => toSG("equatorial", a, dec)), dec === 0 ? ink(light, 0.5) : grid);
   // the zone of avoidance, |b| < 5° (8° near the galactic centre), as in the thesis maps
   const zoaWidth = (l: number) => (l >= 30 && l <= 330 ? 5 : 8);
   for (const s of [-1, 1]) {
@@ -44,32 +48,34 @@ export function skyGrid(): Lines {
       edge.push(toSG("galactic", l, s * zoaWidth(l)));
       if (l === 30) edge.push(toSG("galactic", l, 5 * s));
     }
-    g.polyline(edge, [1, 0.6, 0.2, 0.8]);
+    g.polyline(edge, [...zoa, 0.8]);
   }
-  g.polyline(steps(0, 360, 1).map(l => toSG("galactic", l, 0)), [1, 0.6, 0.2, 0.4]);
+  g.polyline(steps(0, 360, 1).map(l => toSG("galactic", l, 0)), [...zoa, 0.4]);
   return g.lines(1);
 }
 
 /** The outline of the Hammer map. */
-export function mapOutline(): Lines {
+export function mapOutline(light = false): Lines {
   const g = new LineBuilder();
   const ps = steps(0, 360, 1).map(t => {
     const a = (t * Math.PI) / 180;
     return [2 * Math.SQRT2 * Math.cos(a), Math.SQRT2 * Math.sin(a), 0] as Vec3;
   });
-  g.polyline(ps, [1, 1, 1, 0.6]);
+  g.polyline(ps, ink(light, 0.6));
   return g.lines(2);
 }
 
 /** The edges of the box [lo, hi], and axes at the observer. */
-export function boxLines(lo: Vec3, hi: Vec3, observer: Vec3): Lines {
+export function boxLines(lo: Vec3, hi: Vec3, observer: Vec3, light = false): Lines {
   const g = new LineBuilder();
-  const c: RGBA = [1, 1, 1, 0.25];
+  const c = ink(light, light ? 0.35 : 0.25);
   const corner = (i: number): Vec3 => [i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]];
   for (let i = 0; i < 8; i++)
     for (const bit of [1, 2, 4]) if (!(i & bit)) g.segment(corner(i), corner(i | bit), c);
   const r = 0.04 * Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
-  const axes: [Vec3, RGBA][] = [[[1, 0, 0], [1, 0.3, 0.3, 0.9]], [[0, 1, 0], [0.3, 1, 0.3, 0.9]], [[0, 0, 1], [0.4, 0.6, 1, 0.9]]];
+  const axes: [Vec3, RGBA][] = light
+    ? [[[1, 0, 0], [0.8, 0.1, 0.1, 0.9]], [[0, 1, 0], [0.1, 0.55, 0.1, 0.9]], [[0, 0, 1], [0.1, 0.3, 0.9, 0.9]]]
+    : [[[1, 0, 0], [1, 0.3, 0.3, 0.9]], [[0, 1, 0], [0.3, 1, 0.3, 0.9]], [[0, 0, 1], [0.4, 0.6, 1, 0.9]]];
   for (const [d, col] of axes)
     g.segment(observer, [observer[0] + r * d[0], observer[1] + r * d[1], observer[2] + r * d[2]], col);
   return g.lines(0);

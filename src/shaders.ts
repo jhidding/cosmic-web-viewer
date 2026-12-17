@@ -64,14 +64,16 @@ vec3 mapDirection(vec2 m) {
 }
 // Depth cueing (aerial perspective): farther things lose their saturation,
 // darken and fade towards the background, linearly over the depth of the selection.
+// On a light background they do not darken, and fade further instead.
 float depthCueT(float r) {
   return uDepthCue * clamp((r - uDepthRange.x) / max(uDepthRange.y - uDepthRange.x, 1e-6), 0.0, 1.0);
 }
 vec3 depthCue(vec3 c, float r) {
   float t = depthCueT(r);
   c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), t);   // desaturate
-  c *= 1.0 - 0.5 * t;                                           // darken
-  return mix(c, uBackground, 0.4 * t);                          // and fade towards the background
+  float light = dot(uBackground, vec3(0.2126, 0.7152, 0.0722));
+  c *= 1.0 - 0.5 * t * (1.0 - light);                           // darken
+  return mix(c, uBackground, (0.4 + 0.25 * light) * t);         // and fade towards the background
 }
 // distance from the eye in 3D, from the observer on the sky map
 float viewDistance(vec3 p) { return distance(p, uMode == 0 ? uCamPos : uObserver); }

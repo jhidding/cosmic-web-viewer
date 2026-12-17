@@ -57,9 +57,14 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   colour picker. Filaments are bold or fine (the thesis style, opacity growing
   with cross-section), with logarithmic width; cluster markers are sized by
   `cbrt(mass)`.
+- **Light or dark background**: on a light background, for figures in print,
+  the grid, box and label halos turn dark, the colours still at their dark
+  defaults move to darker ones (a colour of one's own stays), and the depth
+  cue fades without darkening.
 - **Depth cue**: farther walls, filaments and clusters lose their saturation,
-  darken and fade towards the background, and filaments thin, over the depth of
-  the selection (from the eye in 3D, from the observer on the sky map).
+  darken (on a dark background) and fade towards the background, and filaments
+  thin, over the depth of the selection (from the eye in 3D, from the observer
+  on the sky map).
 - **Transparency** is order independent (weighted blended OIT, McGuire &
   Bavoil 2013), so millions of translucent walls need no sorting. Clusters
   are drawn first as opaque markers into a depth buffer that the walls and

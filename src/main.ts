@@ -19,6 +19,10 @@ const colour = (id: string): Vec3 => {
   return [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16) / 255) as Vec3;
 };
 
+/** The background of the view, dark or light (see themeChanged). */
+const DARK_BACKGROUND: Vec3 = [0.043, 0.051, 0.071];
+const LIGHT_BACKGROUND: Vec3 = [1, 1, 1];
+
 // how width (px) and opacity of a filament grow with its cross-section: bold,
 // or fine with opacity growing, as the red filaments of the thesis maps
 const FILAMENT_STYLES = {
@@ -48,7 +52,7 @@ const style: Style = {
   filamentColour: [1, 1, 1], filamentRange: [2, 150], filamentWidth: FILAMENT_STYLES.bold.width,
   filamentAlpha: FILAMENT_STYLES.bold.alpha, minFilament: 5, showFilaments: true,
   nodeSize: [2, 2.5, 10], nodeWorld: 0.2, nodesOnTop: false, nodeColour: [1, 1, 1, 0.9], showNodes: true, showGrid: true,
-  background: [0.043, 0.051, 0.071],
+  background: DARK_BACKGROUND, light: false,
   showGalaxies: false, showAbell: false, showLandmarks: true, labelAbell: true, labelGalaxies: true, galaxyLabelK: 8,
   redshiftFrame: "local_group", markerScale: 1,
   catalogueColour: { galaxy: [0.45, 0.8, 1], abell: [0.55, 1, 0.45] }, landmarkColour: [1, 1, 1], showVoids: false, voidColour: [0.8, 0.66, 1], voidOutlines: true, showMinima: false, minimaColour: [0.5, 0.85, 0.95], regionColour: [1, 0.85, 0.35], depthCue: 0.6, wallShading: 0.5,
@@ -73,8 +77,42 @@ $<HTMLSelectElement>("wall-palette").append(...PALETTES.map(p => {
   return o;
 }));
 
+// ---- light or dark background
+//
+// The background colour comes with the colours drawn on it: the grid, box and
+// labels follow by themselves, and a colour picker still at the default of one
+// background moves to the default of the other, so that white filaments
+// become dark ones, while a colour of one's own choosing stays.
+
+/** The default of each colour picker on a dark and on a light background. */
+const THEME_COLOURS: Record<string, [string, string]> = {
+  "filament-colour": ["#ffffff", "#262626"],
+  "node-colour": ["#ffffff", "#1a1a1a"],
+  "landmark-colour": ["#ffffff", "#000000"],
+  "galaxy-colour": ["#73ccff", "#1f78b4"],
+  "abell-colour": ["#8cff73", "#2a8a1e"],
+  "void-colour": ["#cca8ff", "#7340c4"],
+  "minima-colour": ["#80d9f2", "#13809c"],
+  "region-colour": ["#ffd95a", "#c27c00"],
+};
+let theme = "dark";
+function themeChanged() {
+  const next = $<HTMLSelectElement>("theme").value;
+  if (next === theme) return;
+  const [from, to] = next === "light" ? [0, 1] : [1, 0];
+  for (const [id, pair] of Object.entries(THEME_COLOURS)) {
+    const el = $<HTMLInputElement>(id);
+    if (el.value.toLowerCase() === pair[from]) el.value = pair[to];
+  }
+  theme = next;
+}
+
 function readStyle() {
   const dq = renderer.dq;
+  themeChanged();
+  style.light = $<HTMLSelectElement>("theme").value === "light";
+  style.background = style.light ? LIGHT_BACKGROUND : DARK_BACKGROUND;
+  document.querySelector("main")!.classList.toggle("light", style.light);
   style.showWalls = $<HTMLInputElement>("show-walls").checked;
   style.wallColourBy = Number($<HTMLSelectElement>("wall-colour-by").value) as Style["wallColourBy"];
   style.wallPalette = Math.max(0, $<HTMLSelectElement>("wall-palette").selectedIndex);
@@ -730,6 +768,7 @@ function checkView(v: unknown): SavedView {
 
 /** Views saved before colour and palette were split had one menu: 0 red–yellow, 1 distance, 2 classic blue, 3 thesis. */
 function migrateControls(c: SavedView["controls"]): SavedView["controls"] {
+  if (!("theme" in c)) c = { ...c, theme: "dark" };   // views from before the light background
   const old = c["wall-palette"];
   if (typeof old !== "string" || !/^[0-3]$/.test(old) || "wall-colour-by" in c) return c;
   const [by, palette] = ([["0", "red–yellow"], ["1", "rainbow"], ["0", "classic blue"], ["0", "thesis (for print)"]] as const)[Number(old)];
@@ -745,6 +784,7 @@ function applyView(v: SavedView) {
     if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = !!value;
     else el.value = String(value);
   }
+  theme = $<HTMLSelectElement>("theme").value;   // the view's colours are its own: do not move them to the theme's defaults
   Object.assign(renderer.orbit, { target: [...v.orbit.target], distance: v.orbit.distance, yaw: v.orbit.yaw, pitch: v.orbit.pitch });
   Object.assign(renderer.sky, v.sky);
   $<HTMLSelectElement>("sky-frame").value = v.sky.frame;

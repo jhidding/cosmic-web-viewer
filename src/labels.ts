@@ -16,7 +16,10 @@ export interface LabelCandidate {
   glyph?: "diamond" | "star" | "cross";
 }
 
-function drawGlyph(ctx: CanvasRenderingContext2D, l: LabelCandidate) {
+/** The halo around text and glyphs that keeps them legible over the web: the background's colour. */
+const halo = (light: boolean) => (light ? "rgba(255, 255, 255, 0.85)" : "rgba(11, 13, 18, 0.85)");
+
+function drawGlyph(ctx: CanvasRenderingContext2D, l: LabelCandidate, light: boolean) {
   const r = l.offset, x = l.x, y = l.y;
   ctx.beginPath();
   if (l.glyph === "cross") {
@@ -32,14 +35,14 @@ function drawGlyph(ctx: CanvasRenderingContext2D, l: LabelCandidate) {
     ctx.closePath();
   }
   ctx.lineWidth = 3.5;
-  ctx.strokeStyle = "rgba(11, 13, 18, 0.85)";
+  ctx.strokeStyle = halo(light);
   ctx.stroke();
   ctx.lineWidth = 1.6;
   ctx.strokeStyle = l.colour;
   ctx.stroke();
 }
 
-export function drawLabels(canvas: HTMLCanvasElement, labels: LabelCandidate[], max = 400) {
+export function drawLabels(canvas: HTMLCanvasElement, labels: LabelCandidate[], light = false, max = 400) {
   const dpr = window.devicePixelRatio || 1;
   const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -54,7 +57,7 @@ export function drawLabels(canvas: HTMLCanvasElement, labels: LabelCandidate[], 
     placed.some(p => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1]);
   // the glyphs first, so labels can avoid them
   for (const l of labels) if (l.glyph) {
-    drawGlyph(ctx, l);
+    drawGlyph(ctx, l, light);
     placed.push([l.x - l.offset, l.y - l.offset, l.x + l.offset, l.y + l.offset]);
   }
   let n = 0;
@@ -67,7 +70,7 @@ export function drawLabels(canvas: HTMLCanvasElement, labels: LabelCandidate[], 
     if (box[2] < 0 || box[0] > canvas.clientWidth || box[3] < 0 || box[1] > canvas.clientHeight || overlaps(box)) continue;
     placed.push(box);
     ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(11, 13, 18, 0.85)";
+    ctx.strokeStyle = halo(light);
     ctx.strokeText(l.text, x, y);
     ctx.fillStyle = l.colour;
     ctx.fillText(l.text, x, y);
