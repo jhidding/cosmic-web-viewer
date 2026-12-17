@@ -22,7 +22,7 @@ const QUERY_PRESETS: [string, string][] = [
   ["Perseus–Pisces shell, 40–70 h⁻¹Mpc", "dist BETWEEN 40 AND 70"],
   ["Catalogues only, within 80 h⁻¹Mpc", "type IN ('galaxy', 'abell') AND dist < 80"],
   ["Cone towards Fornax, 20°", "CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 54.62, -35.45, 20)) = 1\n  AND dist < 40"],
-  ["Microscopium void, r = 35 h⁻¹Mpc", "POWER(sgx + 20, 2) + POWER(sgy, 2) + POWER(sgz - 30, 2) < POWER(35, 2)"],
+  ["Microscopium void, r = 40 h⁻¹Mpc", "POWER(sgx + 20, 2) + POWER(sgy, 2) + POWER(sgz - 30, 2) < POWER(40, 2)"],
   ["Thick walls and everything else", "type <> 'wall' OR qmeasure > 4"],
   ["Outside the zone of avoidance", "SELECT * FROM web\nWHERE dist BETWEEN 10 AND 50\n  AND glat NOT BETWEEN -10 AND 10"],
 ];
@@ -33,9 +33,9 @@ const SKY_PRESETS: [string, number, number][] = [
 ];
 
 const style: Style = {
-  wallPalette: 0, densityRange: [5, 10], distanceRange: [10, 60], wallOpacity: 1, minWall: 0, showWalls: true,
+  wallPalette: 0, densityRange: [3, 7], distanceRange: [10, 60], wallOpacity: 1, minWall: 3, showWalls: true,
   filamentColour: FILAMENT_STYLES.white.colour, filamentRange: [2, 150], filamentWidth: FILAMENT_STYLES.white.width,
-  filamentAlpha: FILAMENT_STYLES.white.alpha, minFilament: 0, showFilaments: true,
+  filamentAlpha: FILAMENT_STYLES.white.alpha, minFilament: 5, showFilaments: true,
   nodeSize: [2, 2.5, 10], nodeWorld: 0.2, nodesOnTop: false, nodeColour: [0.9, 0.1, 0.15, 0.9], showNodes: true, showGrid: true,
   background: [0.043, 0.051, 0.071],
   showGalaxies: false, showAbell: false, showLandmarks: true, labelAbell: true, labelGalaxies: true, galaxyLabelK: 8,
@@ -315,8 +315,6 @@ function show(web: Web, file: File, ms: number) {
   renderer.setWeb(web);
   renderer.orbit.target = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
   renderer.orbit.distance = 1.1 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
-  // a large web drawn whole is a fog of thin walls: start with the thick ones, like web_scene
-  $<HTMLInputElement>("min-wall").value = m.total.walls > 300_000 ? "4" : "0";
   showObserver();
   readStyle();
   loadMs = ms;

@@ -49,8 +49,8 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   print on white: there darker means denser). Red or white filaments with
   logarithmic width; cluster markers sized by `cbrt(mass)`. Walls are lit
   from the viewer's upper left, on both faces, so their tilt shows.
-- **Depth cue**: farther walls, filaments and clusters lose their saturation
-  and fade towards the background, and filaments thin, over the depth of
+- **Depth cue**: farther walls, filaments and clusters lose their saturation,
+  darken and fade towards the background, and filaments thin, over the depth of
   the selection (from the eye in 3D, from the observer on the sky map).
 - **Transparency** is order independent (weighted blended OIT, McGuire &
   Bavoil 2013), so millions of translucent walls need no sorting. Clusters
