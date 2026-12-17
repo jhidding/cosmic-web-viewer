@@ -58,6 +58,9 @@ export const CATALOGUE_STYLE: Record<CatalogueKind, { alpha: number; size: [numb
 /** A CSS colour for labels: the marker colour, a little lighter so small text stays legible. */
 const labelCss = (c: Vec3) => `rgb(${c.map(x => Math.round(255 * (0.8 * x + 0.2))).join(", ")})`;
 
+/** Points of the selection the depth cue's range is measured from. */
+const DEPTH_SAMPLE = 20_000;
+
 const INTS = ["uMode", "uColourBy", "uWallStyle", "uSpace", "uPoints", "uTris", "uFaces", "uFilaments", "uNodes", "uAccum", "uReveal", "uOpaque", "uCatalogue", "uRing"];
 
 interface LoadedCatalogue { cat: Catalogue; texture: WebGLTexture | null; count: number; key: string }
@@ -128,6 +131,10 @@ export class Renderer {
 
   /** The extent of what the selection shows: a bounding sphere, and distances from the observer. */
   private content = { centre: [0, 0, 0] as Vec3, radius: 1, near: 0, far: 1 };
+  /** Up to DEPTH_SAMPLE points of the selection, xyz, to measure the depth cue's range from. */
+  private depthPoints = new Float32Array(0);
+  private depthScratch = new Float32Array(0);
+  private depthCache = { key: "", range: [0, 1] as [number, number] };
 
   /** Find the extent of the selection from a sample of its walls and filaments (or nodes, if there are none). */
   private updateContent() {
@@ -136,12 +143,14 @@ export class Renderer {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     let near = Infinity, far = 0, n = 0;
     const pos = new Float64Array(3), o = this.observer;
+    const kept: number[] = [];
     const visit = (x: number, y: number, z: number, measure: number, type: number, dim: number) => {
       pos[0] = x; pos[1] = y; pos[2] = z;
       if (!this.predicate(pos, measure, type, dim)) return;
       for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[k]); hi[k] = Math.max(hi[k], pos[k]); }
       const r = Math.hypot(x - o[0], y - o[1], z - o[2]);
       near = Math.min(near, r); far = Math.max(far, r);
+      kept.push(x, y, z);
       n++;
     };
     const SAMPLE = 100_000;
@@ -157,6 +166,12 @@ export class Renderer {
         visit(d[8 * i], d[8 * i + 1], d[8 * i + 2], d[8 * i + 3], d[8 * i + 7], 0);
     }
     if (n === 0) { [lo[0], lo[1], lo[2]] = web.meta.bounds[0]; [hi[0], hi[1], hi[2]] = web.meta.bounds[1]; near = 0; far = this.skyFar(); }
+    // an even subsample, for the depth cue
+    const m = kept.length / 3, step = Math.max(1, m / DEPTH_SAMPLE), k = Math.min(m, DEPTH_SAMPLE);
+    this.depthPoints = new Float32Array(3 * k);
+    for (let i = 0; i < k; i++) this.depthPoints.set(kept.slice(3 * Math.floor(i * step), 3 * Math.floor(i * step) + 3), 3 * i);
+    this.depthScratch = new Float32Array(k);
+    this.depthCache.key = "";
     this.content = {
       centre: [0, 1, 2].map(k => 0.5 * (lo[k] + hi[k])) as Vec3,
       radius: Math.max(1e-3, 0.5 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])),
@@ -180,10 +195,25 @@ export class Renderer {
 
   /** Distances over which the depth cue acts: the selection seen from the eye, or from the observer on the sky map. */
   private depthRange(): [number, number] {
-    const c = this.content;
-    if (this.mode === 1) return [c.near, c.far];
-    const d = Math.hypot(...this.orbit.eye().map((v, k) => v - c.centre[k]));
-    return [Math.max(0, d - c.radius), d + c.radius];
+    const from = this.mode === 1 ? this.observer : this.orbit.eye();
+    const key = `${this.mode}|${from.join(",")}`;
+    if (key === this.depthCache.key) return this.depthCache.range;
+    const p = this.depthPoints, d = this.depthScratch, n = d.length;
+    let range: [number, number];
+    if (n === 0) {
+      const c = this.content;
+      const r = Math.hypot(...from.map((v, k) => v - c.centre[k]));
+      range = this.mode === 1 ? [c.near, c.far] : [Math.max(0, r - c.radius), r + c.radius];
+    } else {
+      // the 1st to 99th percentile of the distances of the selection: from its front to its back,
+      // without a few stray cells stretching the range
+      for (let i = 0; i < n; i++) d[i] = Math.hypot(p[3 * i] - from[0], p[3 * i + 1] - from[1], p[3 * i + 2] - from[2]);
+      d.sort();
+      const at = (q: number) => d[Math.min(n - 1, Math.max(0, Math.round(q * (n - 1))))];
+      range = [at(0.01), Math.max(at(0.99), at(0.01) + 1e-3)];
+    }
+    this.depthCache = { key, range };
+    return range;
   }
 
   /** Show a catalogue, or hide it with null. */
