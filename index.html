@@ -143,6 +143,25 @@
         <button id="copy-view" title="Camera, observer, selection and style as JSON, to reproduce in Julia">Copy view JSON</button>
       </div>
     </section>
+
+    <section>
+      <h2>Saved views</h2>
+      <div class="row">
+        <input id="view-name" type="text" placeholder="name of this view" spellcheck="false" />
+        <button id="save-view" title="Save every setting in this panel, the selection, the observer and the camera, in this browser">Save</button>
+      </div>
+      <div class="row">
+        <select id="saved-views"></select>
+        <button id="load-view">Load</button>
+        <button id="delete-view">Delete</button>
+      </div>
+      <div class="row">
+        <button id="download-view" title="The current view as a .json file, to load on another computer or share">Download</button>
+        <button id="open-view" title="Load a view from a .json file saved with Download">Open file…</button>
+        <input id="view-file" type="file" accept=".json,application/json" hidden />
+      </div>
+      <p id="view-status" class="muted" hidden></p>
+    </section>
   </aside>
 
   <main>

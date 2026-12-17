@@ -37,6 +37,8 @@ export interface Web {
     N: number | null;
     time: number | null;
     threshold: number | null;
+    /** The DOI of the data set, from a `doi` string in the field data */
+    doi: string | null;
     bounds: [number[], number[]];
     walls: number;
     hasVelocity: boolean;
@@ -157,6 +159,7 @@ export function buildWeb(pd: PolyData, progress: (msg: string) => void = () => {
     points, triangles, faces, filaments, nodes,
     meta: {
       L: field("L"), N: field("N"), time: field("time"), threshold: field("threshold"),
+      doi: pd.fieldStrings.doi?.[0]?.trim() || null,
       bounds: [lo, hi],
       walls: nPolys,
       hasVelocity: !!velocity,

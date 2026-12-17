@@ -86,6 +86,9 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   JavaScript as well as to GLSL.
 - **Export**: PNG, and the view (camera, observer, query, style) as JSON, to
   redo a view at publication quality with Scam.
+- **Saved views**: every setting of the panel, the selection, the observer
+  and both cameras, saved by name in the browser (localStorage), or
+  downloaded as a `.json` file and opened again, on another computer too.
 
 The catalogues are in `public/catalogues/` (1.5 MB, loaded when first shown);
 `node scripts/fetch_catalogues.mjs` downloads and converts them again.

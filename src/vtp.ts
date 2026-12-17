@@ -31,6 +31,7 @@ export interface PolyData {
   strips: number;                // number of strips (not supported, counted so cell data can be indexed)
   cellData: Record<string, Attribute>;
   fieldData: Record<string, number[]>;
+  fieldStrings: Record<string, string[]>;   // String arrays of the field data, such as a `doi`
 }
 
 export interface ArrayTag {
@@ -42,6 +43,7 @@ export interface ArrayTag {
 }
 
 const SIZE: Record<string, number> = {
+  String: 1,   // null-terminated strings, as WriteVTK writes them in <Array type="String">
   Int8: 1, UInt8: 1, Int16: 2, UInt16: 2, Int32: 4, UInt32: 4, Float32: 4, Int64: 8, UInt64: 8, Float64: 8,
 };
 
@@ -57,6 +59,7 @@ function typed(type: string, buf: ArrayBuffer): NumericArray {
     case "Float32": return new Float32Array(buf);
     case "Float64": return new Float64Array(buf);
     case "Int8": return new Int8Array(buf);
+    case "String": return new Uint8Array(buf);
     case "UInt8": return new Uint8Array(buf);
     case "Int16": return new Int16Array(buf);
     case "UInt16": return new Uint16Array(buf);
@@ -112,7 +115,8 @@ export class VtpSource {
       const attrs = attributes(attrText);
       if (name === "VTKFile") vtk = attrs;
       if (name === "Piece") piece = attrs;
-      if (name === "DataArray") {
+      // WriteVTK writes string field data as <Array type="String">
+      if (name === "DataArray" || (name === "Array" && attrs.type === "String")) {
         if ((attrs.format ?? "") !== "appended")
           throw new Error(`DataArray "${attrs.Name}" has format "${attrs.format}"; only "appended" is supported`);
         if (!(attrs.type in SIZE)) throw new Error(`unsupported data type ${attrs.type}`);
@@ -225,7 +229,17 @@ export class VtpSource {
   async fieldData(): Promise<Record<string, number[]>> {
     const out: Record<string, number[]> = {};
     for (const a of this.arrays)
-      if (a.section === "FieldData") out[a.name] = Array.from(await this.read(a) as ArrayLike<number>);
+      if (a.section === "FieldData" && a.type !== "String") out[a.name] = Array.from(await this.read(a) as ArrayLike<number>);
+    return out;
+  }
+
+  async fieldStrings(): Promise<Record<string, string[]>> {
+    const out: Record<string, string[]> = {};
+    for (const a of this.arrays)
+      if (a.section === "FieldData" && a.type === "String") {
+        const text = new TextDecoder("utf-8").decode(await this.read(a));
+        out[a.name] = text.split("\0").slice(0, text.endsWith("\0") ? -1 : undefined);
+      }
     return out;
   }
 
@@ -246,6 +260,7 @@ export class VtpSource {
       strips: this.sizes.strips,
       cellData,
       fieldData: await this.fieldData(),
+      fieldStrings: await this.fieldStrings(),
     };
   }
 }

@@ -94,7 +94,7 @@ function readStyle() {
   renderer.requestRender();
 }
 for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#panel input, #panel select")) {
-  if (el.id.startsWith("sky-") || el.id.startsWith("obs-") || el.id === "file" || el.id === "query-presets") continue;
+  if (el.id.startsWith("sky-") || el.id.startsWith("obs-") || el.id === "file" || el.id === "query-presets" || el.id.includes("view")) continue;
   el.addEventListener("input", readStyle);
 }
 
@@ -321,6 +321,16 @@ function show(web: Web, file: File, ms: number) {
   showInfo(web, file);
 }
 
+/** A link to the landing page of a DOI. */
+function doiLink(doi: string): HTMLAnchorElement {
+  const a = document.createElement("a");
+  a.href = `https://doi.org/${encodeURI(doi.replace(/^(https?:\/\/(dx\.)?doi\.org\/|doi:)/i, ""))}`;
+  a.textContent = doi;
+  a.target = "_blank";
+  a.rel = "noopener";
+  return a;
+}
+
 function showInfo(web: Web, file: File) {
   const m = web.meta;
   const [lo, hi] = m.bounds;
@@ -328,6 +338,7 @@ function showInfo(web: Web, file: File) {
   const of = (n: number, total: number) => (m.partial ? `${fmt(n)} of ${fmt(total)}` : fmt(n));
   const rows: [string, string][] = [
     ["file", `${file.name} (${(file.size / 1e6).toFixed(1)} MB)`],
+    ...(m.doi ? [["DOI", m.doi] as [string, string]] : []),
     ["walls", `${of(m.walls, m.total.walls)} (${fmt(web.triangles.count)} triangles)`],
     [m.partial ? "segments" : "filaments", fmt(web.filaments.count)],
     ["nodes", fmt(web.nodes.count)],
@@ -340,7 +351,8 @@ function showInfo(web: Web, file: File) {
   const info = $("info");
   info.replaceChildren(...rows.flatMap(([k, v]) => {
     const dt = document.createElement("dt"), dd = document.createElement("dd");
-    dt.textContent = k; dd.textContent = v;
+    dt.textContent = k;
+    if (k === "DOI") dd.append(doiLink(v)); else dd.textContent = v;
     return [dt, dd];
   }));
   info.hidden = false;
@@ -444,6 +456,7 @@ $("copy-view").onclick = async () => {
   const o = renderer.orbit, s = renderer.sky;
   const view = {
     file: fileName,
+    doi: renderer.web?.meta.doi ?? null,
     mode: renderer.mode === 1 ? "sky" : "3d",
     observer: renderer.observer,
     orbit: { target: o.target, distance: o.distance, yaw_deg: (o.yaw * 180) / Math.PI, pitch_deg: (o.pitch * 180) / Math.PI, eye: o.eye() },
@@ -456,7 +469,181 @@ $("copy-view").onclick = async () => {
   setTimeout(() => ($("copy-view").textContent = "Copy view JSON"), 1200);
 };
 
+// ------------------------------------------------------------------ saved views
+
+// A view is every control of the panel, the observer and both cameras. Views
+// are kept in localStorage by name, and can be downloaded and opened as files.
+const VIEWS_KEY = "cosmic-web-viewer.views";
+
+interface SavedView {
+  app: "cosmic-web-viewer";
+  version: 1;
+  name: string;
+  saved: string;
+  mode: 0 | 1;
+  observer: Vec3;
+  orbit: { target: Vec3; distance: number; yaw: number; pitch: number };
+  sky: { frame: Frame; lon: number; lat: number; zoom: number };
+  controls: Record<string, string | boolean>;
+  /** The data set the view was made of: with a DOI, the view can be reproduced from the published file */
+  data?: { file: string; doi: string | null };
+}
+
+/** Controls that are not settings: the file, the menus of examples and views, and those kept outside `controls`. */
+const notSetting = (id: string) =>
+  !id || ["file", "query-presets", "view-name", "saved-views", "view-file"].includes(id) || id.startsWith("obs-") || id.startsWith("sky-");
+
+function panelControls() {
+  return [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("#panel input, #panel select, #panel textarea")]
+    .filter(el => !notSetting(el.id));
+}
+
+function captureView(name: string): SavedView {
+  const o = renderer.orbit, s = renderer.sky;
+  const controls: SavedView["controls"] = {};
+  for (const el of panelControls()) controls[el.id] = el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked : el.value;
+  return {
+    app: "cosmic-web-viewer", version: 1, name, saved: new Date().toISOString(),
+    mode: renderer.mode, observer: [...renderer.observer] as Vec3,
+    orbit: { target: [...o.target] as Vec3, distance: o.distance, yaw: o.yaw, pitch: o.pitch },
+    sky: { frame: s.frame, lon: s.lon, lat: s.lat, zoom: s.zoom },
+    controls,
+    data: renderer.web ? { file: fileName, doi: renderer.web.meta.doi } : undefined,
+  };
+}
+
+/** A note when a view was saved for another data set than the one open now; null if it matches. */
+function dataNote(v: SavedView): HTMLElement | null {
+  if (!v.data) return null;
+  const open = renderer.web ? { file: fileName, doi: renderer.web.meta.doi } : null;
+  const same = open && (v.data.doi && open.doi ? v.data.doi === open.doi : v.data.file === open.file);
+  if (same) return null;
+  const p = document.createElement("span");
+  p.append(`This view was made of ${v.data.file}`);
+  if (v.data.doi) p.append(" (", doiLink(v.data.doi), ")");
+  p.append(open ? `, not of the open ${open.file}.` : "; open that file to see it.");
+  return p;
+}
+
+function checkView(v: unknown): SavedView {
+  const x = v as SavedView;
+  if (!x || x.app !== "cosmic-web-viewer" || x.version !== 1 || typeof x.controls !== "object")
+    throw new Error("not a view saved by this viewer");
+  return x;
+}
+
+function applyView(v: SavedView) {
+  // the mode first: switching to the sky map picks the distance palette, which the saved controls then override
+  setMode(v.mode);
+  for (const [id, value] of Object.entries(v.controls)) {
+    const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
+    if (!el || notSetting(id)) continue;
+    if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = !!value;
+    else el.value = String(value);
+  }
+  Object.assign(renderer.orbit, { target: [...v.orbit.target], distance: v.orbit.distance, yaw: v.orbit.yaw, pitch: v.orbit.pitch });
+  Object.assign(renderer.sky, v.sky);
+  $<HTMLSelectElement>("sky-frame").value = v.sky.frame;
+  showSkyCentre();
+  const moved = v.observer.some((x, k) => x !== renderer.observer[k]);
+  if (moved) renderer.setObserver([...v.observer] as Vec3);
+  showObserver();
+  readStyle();
+  if ($<HTMLInputElement>("show-galaxies").checked) ensureCatalogue("galaxy");
+  if ($<HTMLInputElement>("show-abell").checked) ensureCatalogue("abell");
+  if ($<HTMLInputElement>("turntable").checked) requestAnimationFrame(turn);
+  // the selection: recompiled if it changed, and reloaded from a large file if it or the observer changed
+  if ($<HTMLTextAreaElement>("query").value !== renderer.query) applyQuery();
+  else if (moved && overview) requestSelection();
+}
+
+function storedViews(): SavedView[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(VIEWS_KEY) ?? "[]");
+    return Array.isArray(list) ? list.filter(v => { try { checkView(v); return true; } catch { return false; } }) : [];
+  } catch { return []; }
+}
+
+function storeViews(list: SavedView[]) {
+  localStorage.setItem(VIEWS_KEY, JSON.stringify(list));
+  listViews();
+}
+
+function listViews(select?: string) {
+  const sel = $<HTMLSelectElement>("saved-views");
+  const views = storedViews();
+  sel.replaceChildren(...(views.length ? views : [null]).map(v => {
+    const o = document.createElement("option");
+    o.value = v?.name ?? "";
+    o.textContent = v ? v.name : "no saved views";
+    return o;
+  }));
+  if (select !== undefined) sel.value = select;
+  for (const id of ["load-view", "delete-view"]) $<HTMLButtonElement>(id).disabled = views.length === 0;
+}
+
+function viewStatus(text: string, error = false, note: HTMLElement | null = null) {
+  const el = $("view-status");
+  el.textContent = text;
+  if (note) el.append(" ", note);
+  el.className = error ? "error" : "muted";
+  el.hidden = !text;
+}
+
+$("save-view").onclick = () => {
+  const name = $<HTMLInputElement>("view-name").value.trim() || `view ${new Date().toLocaleString()}`;
+  const list = storedViews();
+  const i = list.findIndex(v => v.name === name);
+  const view = captureView(name);
+  if (i >= 0) list[i] = view; else list.push(view);
+  try {
+    storeViews(list);
+    listViews(name);
+    viewStatus(i >= 0 ? `Replaced “${name}”.` : `Saved “${name}” in this browser.`);
+  } catch (e) {
+    viewStatus(`Could not save: ${(e as Error).message}. Use Download instead.`, true);
+  }
+};
+$("load-view").onclick = () => {
+  const name = $<HTMLSelectElement>("saved-views").value;
+  const view = storedViews().find(v => v.name === name);
+  if (!view) return;
+  applyView(view);
+  $<HTMLInputElement>("view-name").value = name;
+  viewStatus(`Loaded “${name}”.`, false, dataNote(view));
+};
+$("delete-view").onclick = () => {
+  const name = $<HTMLSelectElement>("saved-views").value;
+  if (!name || !confirm(`Delete the saved view “${name}”?`)) return;
+  storeViews(storedViews().filter(v => v.name !== name));
+  viewStatus(`Deleted “${name}”.`);
+};
+$("download-view").onclick = () => {
+  const name = $<HTMLInputElement>("view-name").value.trim() || "view";
+  const blob = new Blob([JSON.stringify(captureView(name), null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${name.replace(/[^\w.-]+/g, "_")}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$("open-view").onclick = () => $<HTMLInputElement>("view-file").click();
+$<HTMLInputElement>("view-file").addEventListener("change", async e => {
+  const input = e.target as HTMLInputElement, f = input.files?.[0];
+  input.value = "";
+  if (!f) return;
+  try {
+    const view = checkView(JSON.parse(await f.text()));
+    applyView(view);
+    $<HTMLInputElement>("view-name").value = view.name;
+    viewStatus(`Loaded “${view.name}” from ${f.name}. Save it to keep it in this browser.`, false, dataNote(view));
+  } catch (err) {
+    viewStatus(`Could not open ${f.name}: ${(err as Error).message}`, true);
+  }
+});
+listViews();
+
 // hooks for the smoke test
-Object.assign(window, { cosmicWeb: { renderer, load, setMode, applyQuery, ensureCatalogue, readStyle, busy: () => selecting !== 0 } });
+Object.assign(window, { cosmicWeb: { renderer, load, setMode, applyQuery, ensureCatalogue, readStyle, busy: () => selecting !== 0, captureView, applyView } });
 showSkyCentre();
 readStyle();

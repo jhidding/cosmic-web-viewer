@@ -61,10 +61,10 @@ async function open(req: Extract<Request, { kind: "open" }>) {
   for (const a of src.arrays)
     if (a.section === "CellData") cellData[a.name] = { data: await src.read(a, 0, n.verts * a.components), components: a.components };
   const empty = { connectivity: new Uint32Array(0), offsets: new Uint32Array(0) };
-  const fieldData = await src.fieldData();
+  const fieldData = await src.fieldData(), fieldStrings = await src.fieldStrings();
   const web: Web = buildWeb({
     points, verts: { connectivity: Uint32Array.from(vc.keys()), offsets: vo }, lines: empty, polys: empty,
-    strips: 0, cellData, fieldData,
+    strips: 0, cellData, fieldData, fieldStrings,
   });
   // the extent of the whole web, not of the nodes
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
