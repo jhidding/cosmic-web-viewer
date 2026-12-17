@@ -22,6 +22,7 @@ const QUERY_PRESETS: [string, string][] = [
   ["Perseus–Pisces shell, 40–70 h⁻¹Mpc", "dist BETWEEN 40 AND 70"],
   ["Catalogues only, within 80 h⁻¹Mpc", "type IN ('galaxy', 'abell') AND dist < 80"],
   ["Cone towards Fornax, 20°", "CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 54.62, -35.45, 20)) = 1\n  AND dist < 40"],
+  ["Microscopium void, r = 35 h⁻¹Mpc", "POWER(sgx + 20, 2) + POWER(sgy, 2) + POWER(sgz - 30, 2) < POWER(35, 2)"],
   ["Thick walls and everything else", "type <> 'wall' OR qmeasure > 4"],
   ["Outside the zone of avoidance", "SELECT * FROM web\nWHERE dist BETWEEN 10 AND 50\n  AND glat NOT BETWEEN -10 AND 10"],
 ];

@@ -81,6 +81,12 @@ vec3 qPoint(int frame, float lon, float lat) {
 float qAngle(vec3 a, vec3 b) { return atan(length(cross(a, b)), dot(a, b)) * Q_DEG; }
 float qContains(vec3 p, vec4 c) { return qAngle(p, c.xyz) <= c.w ? 1.0 : 0.0; }
 vec3 qDir(vec3 p) { return normalize(p); }
+// pow() is undefined for a negative base in GLSL; ADQL's POWER is defined for integer exponents
+float qPow(float a, float b) {
+  if (a >= 0.0) return pow(a, b);
+  float r = pow(-a, b);
+  return mod(b, 2.0) == 1.0 ? -r : r;
+}
 `;
 
 // the same helpers in JavaScript, with vectors as arrays and circles as [x, y, z, r]
@@ -329,7 +335,7 @@ function parse(source: string, target: Target): { body: string; columns: string[
     switch (name) {
       case "CBRT": arity(1); return numeric(glsl ? `(sign(${n(0)}) * pow(abs(${n(0)}), 1.0 / 3.0))` : `Math.cbrt(${n(0)})`);
       case "LOG10": arity(1); return numeric(glsl ? `(log(${n(0)}) / log(10.0))` : `Math.log10(${n(0)})`);
-      case "POWER": arity(2); return numeric(`${glsl ? "pow" : "Math.pow"}(${n(0)}, ${n(1)})`);
+      case "POWER": arity(2); return numeric(`${glsl ? "qPow" : "Math.pow"}(${n(0)}, ${n(1)})`);
       case "MOD": arity(2); return numeric(`${glsl ? "mod" : "qMod"}(${n(0)}, ${n(1)})`);
       case "ATAN2": arity(2); return numeric(`${glsl ? "atan" : "Math.atan2"}(${n(0)}, ${n(1)})`);
       case "PI": arity(0); return numeric("3.141592653589793");
