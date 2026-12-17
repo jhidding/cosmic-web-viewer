@@ -42,11 +42,15 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   to zoom, double-click to centre), with the RA/Dec grid, galactic plane and
   zone of avoidance of the thesis maps. Primitives across the back seam are
   drawn on both sides of the map.
-- **Palettes**: by default red to yellow, made for the dark background, where
-  brightness and opacity grow with surface density so dense walls stand out;
-  the same rule with the hue following distance; and, from `web_graphics.md`,
-  the classic blue `wall_material` and the thesis `wall_palette` (made for
-  print on white: there darker means denser). Red or white filaments with
+- **Wall colours**: colour by density, by distance from the observer, or
+  flat, in either view, with a choice of palette (optionally reversed): red to
+  yellow (the default, made for the dark background), Tol's sunset (the
+  red–yellow–blue `:tol_sunset` of the density plots), viridis, magma,
+  inferno, plasma, cividis, a red-to-blue rainbow (the distance palette of
+  `web_graphics.md`), and from `web_graphics.md` the classic blue
+  `wall_material` and the thesis `wall_palette` (made for print on white:
+  there darker means denser). Whatever the colour shows, brightness and
+  opacity grow with surface density, so dense walls stand out. Red or white filaments with
   logarithmic width; cluster markers sized by `cbrt(mass)`. Walls are lit
   from the viewer's upper left, on both faces, so their tilt shows.
 - **Depth cue**: farther walls, filaments and clusters lose their saturation,

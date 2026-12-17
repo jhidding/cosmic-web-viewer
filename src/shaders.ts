@@ -3,6 +3,7 @@
 
 import { TEX_WIDTH } from "./build";
 import { QUERY_PRELUDE } from "./query";
+import { RAMP_STOPS } from "./palettes";
 
 const COMMON = /* glsl */ `#version 300 es
 precision highp float;
@@ -92,9 +93,11 @@ void writeOIT(vec4 c, float r) {
 `;
 
 const PALETTE = /* glsl */ `
-uniform int uWallPalette;     // 0: red–yellow, 1: distance, 2: classic blue, 3: thesis (print)
-uniform vec2 uDensityRange;   // surface density range of the palette (h⁻¹Mpc)
-uniform vec2 uDistanceRange;  // distance range of the distance palette (h⁻¹Mpc)
+uniform int uColourBy;        // 0: density, 1: distance from the observer, 2: flat
+uniform int uWallStyle;       // 0: generic, 1: classic blue (wall_material), 2: thesis (wall_palette, for print)
+uniform vec3 uRamp[${RAMP_STOPS}];      // the palette, sampled at equal steps
+uniform vec2 uDensityRange;   // surface density range (h⁻¹Mpc): brightness and opacity, and colour by density
+uniform vec2 uDistanceRange;  // distance range for colour by distance (h⁻¹Mpc)
 uniform float uWallOpacity;
 uniform float uWallShading;   // 0: unlit, 1: fully shaded
 uniform vec3 uLightDir;       // towards the light, world space: from the viewer's upper left
@@ -105,35 +108,31 @@ float wallShade(vec3 n) {
   return mix(1.0, 0.35 + 0.9 * k, uWallShading);
 }
 
-vec3 hsv(float h, float s, float v) {
-  vec3 k = mod(vec3(5.0, 3.0, 1.0) + h / 60.0, 6.0);
-  return v - v * s * clamp(min(k, 4.0 - k), 0.0, 1.0);
-}
 float logScale(float v, float lo, float hi) { return clamp(log(v / lo) / log(hi / lo), 0.0, 1.0); }
 
-// For a dark background: the hue runs from red to yellow (or follows the
-// distance), and brightness and opacity grow with the surface density t, so the
-// dense walls stand out and thin ones recede. Face-on walls (u = 1) stay
-// faint, edge-on walls show, as in the thesis palette.
-vec4 darkColour(float h, float t, float u) {
-  return vec4(hsv(h, 1.0 - 0.6 * t * t, 0.45 + 0.55 * t), (0.2 + 0.8 * t) * (1.0 - 0.7 * u));
+vec3 ramp(float x) {
+  float t = clamp(x, 0.0, 1.0) * float(${RAMP_STOPS - 1});
+  int i = min(int(t), ${RAMP_STOPS - 2});
+  return mix(uRamp[i], uRamp[i + 1], t - float(i));
 }
 
-// wall_palette / wall_material from StructureFormation.jl's web_graphics, and
-// dark-background counterparts of wall_palette and distance_palette
+// The colour comes from the palette at x, which follows the density, the
+// distance, or is the middle of the palette (flat). Brightness and opacity grow
+// with the surface density t, so dense walls stand out and thin ones recede
+// whatever the colour shows; face-on walls (u = 1) stay faint, edge-on walls
+// show. The classic and thesis styles keep the rules of wall_material and
+// wall_palette in StructureFormation.jl's web_graphics.
 vec4 wallColour(float sigma, float cosT, float r) {
-  if (uWallPalette == 2) {
-    float x = logScale(sigma / uDq, 2.0, 30.0);
-    vec3 c = mix(vec3(0.114, 0.208, 0.341), vec3(0.659, 0.773, 0.855), x);
-    return vec4((0.55 + 0.45 * abs(cosT)) * c, 0.03 + 0.5 * x * x);
-  }
   float t = clamp((sigma - uDensityRange.x) / (uDensityRange.y - uDensityRange.x), 0.0, 1.0);
   float u = clamp(abs(cosT), 0.0, 1.0);
-  if (uWallPalette == 0) return darkColour(60.0 * t, t, u);
-  if (uWallPalette == 1)
-    return darkColour(240.0 * clamp((r - uDistanceRange.x) / (uDistanceRange.y - uDistanceRange.x), 0.0, 1.0), t, u);
-  // the thesis palette, made for print on white: darker means denser
-  return vec4(hsv(60.0 + 120.0 * t, min(1.0, 0.5 + 0.3 * t + 0.2 * u), 1.0 - 0.5 * t), 0.5 * (1.0 + t - u));
+  float logT = logScale(sigma / uDq, 2.0, 30.0);   // wall_material's own density scale
+  float x = uColourBy == 0 ? (uWallStyle == 1 ? logT : t)
+          : uColourBy == 1 ? clamp((r - uDistanceRange.x) / (uDistanceRange.y - uDistanceRange.x), 0.0, 1.0)
+          : 0.5;
+  vec3 c = ramp(x);
+  if (uWallStyle == 1) return vec4((0.55 + 0.45 * u) * c, 0.03 + 0.5 * logT * logT);
+  if (uWallStyle == 2) return vec4(c, 0.5 * (1.0 + t - u));
+  return vec4(c * (0.45 + 0.55 * t), (0.2 + 0.8 * t) * (1.0 - 0.7 * u));
 }
 `;
 

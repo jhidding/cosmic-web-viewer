@@ -81,13 +81,18 @@
       <h2>Walls</h2>
       <div class="row">
         <label class="check"><input id="show-walls" type="checkbox" checked /> show</label>
-        <select id="wall-palette">
-          <option value="0">density, red–yellow</option>
-          <option value="1">distance</option>
-          <option value="2">classic blue</option>
-          <option value="3">thesis (for print)</option>
-        </select>
+        <label title="What the colour of a wall shows; its brightness and opacity follow the density either way">colour by
+          <select id="wall-colour-by">
+            <option value="0">density</option>
+            <option value="1">distance</option>
+            <option value="2">flat</option>
+          </select></label>
       </div>
+      <div class="row">
+        <label>palette <select id="wall-palette"></select></label>
+        <label class="check"><input id="wall-reverse" type="checkbox" /> reverse</label>
+      </div>
+      <div class="row"><span id="wall-swatch" class="swatch"></span></div>
       <div class="row"><label>density <input id="dens-lo" type="number" step="any" value="3" /> – <input id="dens-hi" type="number" step="any" value="7" /> <span class="unit">h⁻¹Mpc</span></label></div>
       <div class="row" id="dist-row"><label>distance <input id="dist-lo" type="number" step="any" value="10" /> – <input id="dist-hi" type="number" step="any" value="60" /> <span class="unit">h⁻¹Mpc</span></label></div>
       <div class="row"><label>opacity <input id="wall-opacity" type="range" min="0" max="2" step="0.01" value="1" /></label></div>
@@ -169,6 +174,12 @@
     <canvas id="labels"></canvas>
     <div id="empty" class="empty">
       <p>Download a web from Zenodo, then drop the <code>.vtp</code> file anywhere on this page.</p>
+    </div>
+    <div id="busy" class="busy" role="status" aria-live="polite" hidden>
+      <span class="spinner"></span>
+      <span id="busy-text"></span>
+      <span class="bar"><span id="busy-bar"></span></span>
+      <span id="busy-pct" class="pct"></span>
     </div>
     <footer id="status"><span id="cursor"></span><span id="timing"></span></footer>
   </main>

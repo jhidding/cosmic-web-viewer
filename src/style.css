@@ -38,6 +38,7 @@ input[type="number"], input[type="text"], select, textarea {
 }
 input[type="number"] { width: 64px; }
 #view-name, #saved-views { flex: 1; min-width: 0; }
+.swatch { display: block; width: 100%; height: 8px; border-radius: 2px; border: 1px solid var(--line); }
 input[type="range"] { width: 140px; accent-color: var(--accent); }
 input[type="checkbox"] { accent-color: var(--accent); }
 textarea { width: 100%; resize: vertical; font-size: 12px; line-height: 1.4; }
@@ -86,4 +87,36 @@ body.dragging main::after {
 #status {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between;
   padding: 4px 10px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none;
+}
+
+/* ---- loading cue over the view: a badge with a spinner and a progress bar; the old view dims */
+#canvas, #labels { transition: opacity 0.25s; }
+main.stale #canvas, main.stale #labels { opacity: 0.45; }
+.busy {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 3;
+  display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+  background: rgba(20, 24, 33, 0.94); border: 1px solid var(--line); border-radius: 999px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45); font-size: 13px; pointer-events: none; white-space: nowrap;
+}
+.busy[hidden] { display: none; }
+.spinner {
+  width: 14px; height: 14px; flex: none; border-radius: 50%;
+  border: 2px solid rgba(232, 163, 61, 0.25); border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+.busy .bar { width: 120px; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.busy .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+.busy .bar.indeterminate span { width: 30%; animation: slide 1.2s ease-in-out infinite; }
+.busy .pct { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
+button.working { cursor: progress; }
+button.working::before {
+  content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: -1px;
+  border-radius: 50%; border: 2px solid rgba(27, 19, 5, 0.3); border-top-color: #1b1305;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(333%); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner, button.working::before { animation-duration: 2.4s; }
+  .busy .bar.indeterminate span { animation: none; width: 100%; opacity: 0.5; }
 }

@@ -48,6 +48,7 @@ export class Program {
       if (l === null) continue;
       if (typeof v === "boolean" || ints.includes(name)) { gl.uniform1i(l, Number(v)); continue; }
       if (typeof v === "number") { gl.uniform1f(l, v); continue; }
+      if (name.endsWith("[0]")) { gl.uniform3fv(l, v as Float32List); continue; }   // a vec3 array, such as a palette
       switch (v.length) {
         case 2: gl.uniform2fv(l, v as Float32List); break;
         case 3: gl.uniform3fv(l, v as Float32List); break;

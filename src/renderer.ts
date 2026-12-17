@@ -9,11 +9,14 @@ import { SG_TO, mat3Uniform, apply, cross, unit, type Vec3 } from "./coords";
 import { catalogueTable, positionOf, czIn, type Catalogue, type CatalogueKind, type RedshiftFrame } from "./catalogues";
 import { drawLabels, type LabelCandidate } from "./labels";
 import { namedClusters } from "./landmarks";
+import { PALETTES, rampStops } from "./palettes";
 import { Orbit, Sky } from "./camera";
 import { skyGrid, mapOutline, boxLines, type Lines } from "./overlay";
 
 export interface Style {
-  wallPalette: 0 | 1 | 2 | 3;      // red–yellow, distance, classic, thesis (print)
+  wallColourBy: 0 | 1 | 2;         // density, distance, flat
+  wallPalette: number;             // index into PALETTES
+  wallReverse: boolean;
   densityRange: [number, number];
   distanceRange: [number, number];
   wallOpacity: number;
@@ -50,7 +53,7 @@ export const CATALOGUE_STYLE: Record<CatalogueKind, { colour: [number, number, n
   abell: { colour: [0.55, 1.0, 0.45, 0.95], css: "rgb(160, 255, 130)", size: [8, 8] },
 };
 
-const INTS = ["uMode", "uWallPalette", "uSpace", "uPoints", "uTris", "uFaces", "uFilaments", "uNodes", "uAccum", "uReveal", "uOpaque", "uCatalogue", "uRing"];
+const INTS = ["uMode", "uColourBy", "uWallStyle", "uSpace", "uPoints", "uTris", "uFaces", "uFilaments", "uNodes", "uAccum", "uReveal", "uOpaque", "uCatalogue", "uRing"];
 
 interface LoadedCatalogue { cat: Catalogue; texture: WebGLTexture | null; count: number; key: string }
 
@@ -365,7 +368,8 @@ export class Renderer {
         this.wall.use().set({
           ...common, uPoints: 0, uTris: 1, uFaces: 2,
           uMinWall: s.minWall * dq,
-          uWallPalette: s.wallPalette, uDensityRange: s.densityRange, uDistanceRange: s.distanceRange,
+          uColourBy: s.wallColourBy, uWallStyle: ["generic", "classic", "thesis"].indexOf(PALETTES[s.wallPalette]?.style ?? "generic"),
+          "uRamp[0]": rampStops(s.wallPalette, s.wallReverse), uDensityRange: s.densityRange, uDistanceRange: s.distanceRange,
           uWallOpacity: s.wallOpacity, uWallShading: s.wallShading, uLightDir: this.lightDir(),
         }, INTS);
         for (const side of sides) { this.wall.set({ uSide: side }); gl.drawArrays(gl.TRIANGLES, 0, 3 * web.triangles.count); }

@@ -6,6 +6,7 @@ import { COLUMNS, QueryError } from "./query";
 import { ShaderError } from "./gl";
 import { fromSG, type Frame, type Vec3 } from "./coords";
 import { loadCatalogue, type CatalogueKind, type RedshiftFrame } from "./catalogues";
+import { PALETTES, rampCss } from "./palettes";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const num = (id: string) => Number($<HTMLInputElement>(id).value);
@@ -33,7 +34,7 @@ const SKY_PRESETS: [string, number, number][] = [
 ];
 
 const style: Style = {
-  wallPalette: 0, densityRange: [3, 7], distanceRange: [10, 60], wallOpacity: 1, minWall: 3, showWalls: true,
+  wallColourBy: 0, wallPalette: 0, wallReverse: false, densityRange: [3, 7], distanceRange: [10, 60], wallOpacity: 1, minWall: 3, showWalls: true,
   filamentColour: FILAMENT_STYLES.white.colour, filamentRange: [2, 150], filamentWidth: FILAMENT_STYLES.white.width,
   filamentAlpha: FILAMENT_STYLES.white.alpha, minFilament: 5, showFilaments: true,
   nodeSize: [2, 2.5, 10], nodeWorld: 0.2, nodesOnTop: false, nodeColour: [0.9, 0.1, 0.15, 0.9], showNodes: true, showGrid: true,
@@ -54,10 +55,20 @@ let fileName = "";
 
 // ------------------------------------------------------------------ style controls
 
+// the palettes, by name (a saved view stores the name)
+$<HTMLSelectElement>("wall-palette").append(...PALETTES.map(p => {
+  const o = document.createElement("option");
+  o.value = o.textContent = p.name;
+  return o;
+}));
+
 function readStyle() {
   const dq = renderer.dq;
   style.showWalls = $<HTMLInputElement>("show-walls").checked;
-  style.wallPalette = Number($<HTMLSelectElement>("wall-palette").value) as Style["wallPalette"];
+  style.wallColourBy = Number($<HTMLSelectElement>("wall-colour-by").value) as Style["wallColourBy"];
+  style.wallPalette = Math.max(0, $<HTMLSelectElement>("wall-palette").selectedIndex);
+  style.wallReverse = $<HTMLInputElement>("wall-reverse").checked;
+  $("wall-swatch").style.background = rampCss(style.wallPalette, style.wallReverse);
   style.densityRange = [num("dens-lo"), num("dens-hi")];
   style.distanceRange = [num("dist-lo"), num("dist-hi")];
   style.wallOpacity = num("wall-opacity");
@@ -90,7 +101,7 @@ function readStyle() {
   style.markerScale = num("marker-scale");
   style.depthCue = num("depth-cue");
   style.wallShading = num("wall-shading");
-  $("dist-row").style.opacity = style.wallPalette === 1 ? "1" : "0.45";
+  $("dist-row").style.opacity = style.wallColourBy === 1 ? "1" : "0.45";
   renderer.requestRender();
 }
 for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#panel input, #panel select")) {
@@ -122,7 +133,6 @@ function setMode(mode: 0 | 1) {
   $("mode-3d").classList.toggle("on", mode === 0);
   $("mode-sky").classList.toggle("on", mode === 1);
   $("sky-controls").hidden = mode !== 1;
-  if (mode === 1) $<HTMLSelectElement>("wall-palette").value = "1";
   readStyle();
 }
 $("mode-3d").onclick = () => setMode(0);
@@ -227,6 +237,27 @@ let selecting = 0;          // id of the selection being built, 0 if none
 let selectAgain = false;    // the query or observer changed while building
 let selectionId = 0;
 
+/**
+ * The loading cue over the view: a badge with a spinner and a progress bar
+ * (indeterminate when `fraction` is null). With `stale`, the view behind it,
+ * which still shows the previous selection, is dimmed.
+ */
+function showBusy(text: string, fraction: number | null, stale = false) {
+  $("busy").hidden = false;
+  $("busy-text").textContent = text;
+  const bar = $("busy-bar");
+  bar.parentElement!.classList.toggle("indeterminate", fraction === null);
+  bar.style.width = fraction === null ? "" : `${(100 * fraction).toFixed(1)}%`;
+  $("busy-pct").textContent = fraction === null ? "" : `${Math.floor(100 * fraction)}%`;
+  document.querySelector("main")!.classList.toggle("stale", stale);
+  $("apply").classList.toggle("working", stale);
+}
+function hideBusy() {
+  $("busy").hidden = true;
+  document.querySelector("main")!.classList.remove("stale");
+  $("apply").classList.remove("working");
+}
+
 function setProgress(text: string, cls = "muted") {
   const progress = $("progress");
   progress.hidden = !text;
@@ -238,16 +269,21 @@ function load(file: File) {
   worker?.terminate();
   overview = null; selecting = 0; selectAgain = false;
   setProgress(`Loading ${file.name}…`);
+  showBusy(`Opening ${file.name}…`, null);
   const t0 = performance.now();
   const w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   worker = w;
   w.onmessage = (e: MessageEvent) => {
     const msg = e.data;
     switch (msg.kind) {
-      case "progress": setProgress(`${file.name}: ${msg.message}…`); return;
-      case "error": setProgress(`Could not read ${file.name}: ${msg.message}`, "error"); w.terminate(); return;
+      case "progress":
+        setProgress(`${file.name}: ${msg.message}…`);
+        showBusy(`${msg.message[0].toUpperCase()}${msg.message.slice(1)}…`, null);
+        return;
+      case "error": setProgress(`Could not read ${file.name}: ${msg.message}`, "error"); hideBusy(); w.terminate(); return;
       case "done": {
         const web = msg.web as Web;
+        hideBusy();
         if (!web.meta.partial) w.terminate();
         try {
           show(web, file, performance.now() - t0);
@@ -265,11 +301,15 @@ function load(file: File) {
         return;
       }
       case "select-progress":
-        if (msg.id === selecting) setProgress(`Selecting walls and filaments… ${Math.floor(100 * msg.fraction)}%`);
+        if (msg.id === selecting) {
+          setProgress(`Selecting walls and filaments… ${Math.floor(100 * msg.fraction)}%`);
+          showBusy("Loading walls and filaments…", msg.fraction, true);
+        }
         return;
       case "selected": case "select-error": {
         if (msg.id !== selecting) return;
         selecting = 0;
+        hideBusy();
         if (selectAgain) { selectAgain = false; requestSelection(); return; }
         if (msg.kind === "select-error") { setProgress(msg.message, "error"); return; }
         showSelection(msg.selection as Selection, file);
@@ -287,6 +327,7 @@ function requestSelection() {
   if (selecting) { selectAgain = true; return; }
   selecting = ++selectionId;
   setProgress("Selecting walls and filaments…");
+  showBusy("Loading walls and filaments…", 0, true);
   worker.postMessage({
     kind: "select", id: selecting, query: renderer.query, observer: renderer.observer, ...limits(),
   } satisfies Request);
@@ -532,8 +573,16 @@ function checkView(v: unknown): SavedView {
   return x;
 }
 
+/** Views saved before colour and palette were split had one menu: 0 red–yellow, 1 distance, 2 classic blue, 3 thesis. */
+function migrateControls(c: SavedView["controls"]): SavedView["controls"] {
+  const old = c["wall-palette"];
+  if (typeof old !== "string" || !/^[0-3]$/.test(old) || "wall-colour-by" in c) return c;
+  const [by, palette] = ([["0", "red–yellow"], ["1", "rainbow"], ["0", "classic blue"], ["0", "thesis (for print)"]] as const)[Number(old)];
+  return { ...c, "wall-colour-by": by, "wall-palette": palette, "wall-reverse": false };
+}
+
 function applyView(v: SavedView) {
-  // the mode first: switching to the sky map picks the distance palette, which the saved controls then override
+  v = { ...v, controls: migrateControls(v.controls) };
   setMode(v.mode);
   for (const [id, value] of Object.entries(v.controls)) {
     const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
