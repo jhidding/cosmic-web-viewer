@@ -6,6 +6,9 @@ A static, browser-only viewer for the adhesion-model cosmic web written by
 a Hammer sky map seen from the observer. Nothing is uploaded: the file is read
 in a Web Worker and drawn with WebGL2.
 
+It runs at <https://jhidding.github.io/cosmic-web-viewer/>, built and
+deployed by `.github/workflows/pages.yml` on every push to `main`.
+
 ```sh
 npm install
 npm run dev        # http://localhost:5173
