@@ -12,6 +12,8 @@ import { namedClusters } from "./landmarks";
 import { PALETTES, rampStops } from "./palettes";
 import { Orbit, Sky } from "./camera";
 import { skyGrid, mapOutline, boxLines, type Lines } from "./overlay";
+import { regionLines } from "./region";
+import type { Builder } from "./builder";
 import { voidLines, voidPosition, type VoidCatalogue, type MinimaCatalogue } from "./voids";
 
 export interface Style {
@@ -48,9 +50,10 @@ export interface Style {
   landmarkColour: Vec3;
   showVoids: boolean;              // the named voids of the thesis atlas
   voidColour: Vec3;
-  voidOutlines: boolean;
+  voidOutlines: boolean;           // draw their principal ellipses, or only their names
   showMinima: boolean;             // the density minima of Tully et al. (2019)
-  minimaColour: Vec3;           // draw their principal ellipses, or only their names
+  minimaColour: Vec3;
+  regionColour: Vec3;              // the outline of the selection builder's region
   depthCue: number;                // 0 (off) to 1: desaturate and fade with depth
   wallShading: number;             // 0 (unlit) to 1
 }
@@ -101,6 +104,8 @@ export class Renderer {
   private voids: VoidCatalogue | null = null;
   private minima: MinimaCatalogue | null = null;
   private voidOverlays: { key: string; list: Overlay[] } = { key: "", list: [] };
+  private region: Builder | null = null;
+  private regionOverlays: { key: string; list: Overlay[] } = { key: "", list: [] };
   private predicateVersion = 0;
   private emptyVao: WebGLVertexArrayObject;
   private weightMax: number;
@@ -306,6 +311,25 @@ export class Renderer {
     this.requestRender();
   }
 
+  /** Outline the region of the selection builder, or nothing with null. */
+  setRegion(b: Builder | null) {
+    this.region = b;
+    this.requestRender();
+  }
+
+  /** The region's outline, rebuilt when it, the observer, the box or the colour changes. */
+  private regionOverlayList(): Overlay[] {
+    if (!this.region || !this.web) return [];
+    const [lo, hi] = this.web.meta.bounds as [Vec3, Vec3], colour = this.style.regionColour;
+    const key = JSON.stringify([this.region, this.observer, lo, hi, colour]);
+    if (this.regionOverlays.key !== key) {
+      this.regionOverlays.list.forEach(o => this.freeOverlay(o));
+      const lines = regionLines(this.region, this.observer, lo, hi, colour);
+      this.regionOverlays = { key, list: (lines ?? []).map(l => this.uploadOverlay(l)) };
+    }
+    return this.regionOverlays.list;
+  }
+
   /** Show the named voids, or hide them with null. */
   setVoids(cat: VoidCatalogue | null) {
     this.voids = cat;
@@ -493,10 +517,10 @@ export class Renderer {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.overlay.use().set(common, INTS);
-    const voids = this.voidOverlayList();
-    for (const o of [...this.overlays, ...voids]) {
+    const own = [...this.voidOverlayList(), ...this.regionOverlayList()];   // drawn with or without the grid
+    for (const o of [...this.overlays, ...own]) {
       const sky = o.lines.space !== 0;
-      if (sky !== (this.mode === 1) || (o.lines.space === 1 && !s.showGrid && !voids.includes(o))) continue;
+      if (sky !== (this.mode === 1) || (o.lines.space === 1 && !s.showGrid && !own.includes(o))) continue;
       this.overlay.set({ uSpace: o.lines.space }, INTS);
       gl.bindVertexArray(o.vao);
       for (const side of o.lines.space === 1 ? sides : [-1]) {

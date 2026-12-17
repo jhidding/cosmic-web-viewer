@@ -68,7 +68,10 @@
           <option value="shell">a shell around the observer</option>
           <option value="cone">a cone from the observer</option>
           <option value="slab">a slab</option>
-        </select></label> <span id="qb-status" class="unit"></span></div>
+        </select></label>
+          <label class="check" title="Draw the region in the view, also before it is applied"><input id="qb-outline" type="checkbox" checked /> outline</label>
+          <input id="region-colour" class="colour" type="color" value="#ffd95a" title="Colour of the region's outline" />
+          <span id="qb-status" class="unit"></span></div>
         <div class="row qb" data-shape="sphere" title="The centre in supergalactic coordinates relative to the observer, h⁻¹Mpc">
           <label>centre <input id="qb-sx" type="number" step="1" /> <input id="qb-sy" type="number" step="1" /> <input id="qb-sz" type="number" step="1" /></label></div>
         <div class="row qb" data-shape="sphere"><label>radius <input id="qb-sr" type="number" step="1" min="0" /></label> <span class="unit">h⁻¹Mpc (SGX, SGY, SGZ from the observer)</span></div>

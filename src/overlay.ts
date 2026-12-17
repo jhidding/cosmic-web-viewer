@@ -6,9 +6,10 @@ import { type Vec3, toSG } from "./coords";
 
 export interface Lines { space: 0 | 1 | 2; data: Float32Array; count: number }
 
-type RGBA = [number, number, number, number];
+export type RGBA = [number, number, number, number];
 
-class Builder {
+/** Collects line segments, each vertex with its segment's other end and a colour. */
+export class LineBuilder {
   values: number[] = [];
   segment(a: Vec3, b: Vec3, c: RGBA) {
     this.values.push(...a, ...b, ...c, ...b, ...a, ...c);
@@ -29,7 +30,7 @@ const steps = (a: number, b: number, d: number) => {
 
 /** The RA/Dec grid every 30°/30°, the galactic plane and the zone of avoidance. */
 export function skyGrid(): Lines {
-  const g = new Builder();
+  const g = new LineBuilder();
   const grid: RGBA = [1, 1, 1, 0.3];
   for (const ra of steps(0, 330, 30)) g.polyline(steps(-89, 89, 0.5).map(d => toSG("equatorial", ra, d)), grid);
   for (const dec of [-60, -30, 0, 30, 60])
@@ -51,7 +52,7 @@ export function skyGrid(): Lines {
 
 /** The outline of the Hammer map. */
 export function mapOutline(): Lines {
-  const g = new Builder();
+  const g = new LineBuilder();
   const ps = steps(0, 360, 1).map(t => {
     const a = (t * Math.PI) / 180;
     return [2 * Math.SQRT2 * Math.cos(a), Math.SQRT2 * Math.sin(a), 0] as Vec3;
@@ -62,7 +63,7 @@ export function mapOutline(): Lines {
 
 /** The edges of the box [lo, hi], and axes at the observer. */
 export function boxLines(lo: Vec3, hi: Vec3, observer: Vec3): Lines {
-  const g = new Builder();
+  const g = new LineBuilder();
   const c: RGBA = [1, 1, 1, 0.25];
   const corner = (i: number): Vec3 => [i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]];
   for (let i = 0; i < 8; i++)

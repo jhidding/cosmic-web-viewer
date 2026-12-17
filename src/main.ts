@@ -7,6 +7,7 @@ import { ShaderError } from "./gl";
 import { fromSG, toSG, type Frame, type Vec3 } from "./coords";
 import { loadCatalogue, type CatalogueKind, type RedshiftFrame } from "./catalogues";
 import { loadVoids, loadMinima } from "./voids";
+import { CONE_FRAMES } from "./region";
 import { builderQuery, parseBuilderQuery, DEFAULT_BUILDER, KINDS, type Builder, type Shape, type Frame as ConeFrame, type Axis } from "./builder";
 import { PALETTES, rampCss } from "./palettes";
 
@@ -51,7 +52,7 @@ const style: Style = {
   background: [0.043, 0.051, 0.071],
   showGalaxies: false, showAbell: false, showLandmarks: true, labelAbell: true, labelGalaxies: true, galaxyLabelK: 8,
   redshiftFrame: "local_group", markerScale: 1,
-  catalogueColour: { galaxy: [0.45, 0.8, 1], abell: [0.55, 1, 0.45] }, landmarkColour: [1, 1, 1], showVoids: false, voidColour: [0.8, 0.66, 1], voidOutlines: true, showMinima: false, minimaColour: [0.5, 0.85, 0.95], depthCue: 0.6, wallShading: 0.5,
+  catalogueColour: { galaxy: [0.45, 0.8, 1], abell: [0.55, 1, 0.45] }, landmarkColour: [1, 1, 1], showVoids: false, voidColour: [0.8, 0.66, 1], voidOutlines: true, showMinima: false, minimaColour: [0.5, 0.85, 0.95], regionColour: [1, 0.85, 0.35], depthCue: 0.6, wallShading: 0.5,
 };
 
 const canvas = $<HTMLCanvasElement>("canvas");
@@ -107,6 +108,7 @@ function readStyle() {
   style.voidOutlines = $<HTMLInputElement>("void-outlines").checked;
   style.showMinima = $<HTMLInputElement>("show-minima").checked;
   style.minimaColour = colour("minima-colour");
+  style.regionColour = colour("region-colour");
   style.showGrid = $<HTMLInputElement>("show-grid").checked;
   style.showGalaxies = $<HTMLInputElement>("show-galaxies").checked;
   style.showAbell = $<HTMLInputElement>("show-abell").checked;
@@ -282,6 +284,7 @@ function showBuilder(b: Builder, custom: boolean) {
   for (const row of document.querySelectorAll<HTMLElement>("#builder .qb")) row.hidden = row.dataset.shape !== b.shape;
   $("builder").classList.toggle("custom", custom);
   $("qb-status").textContent = custom ? "custom query, see below" : "";
+  renderer.setRegion($<HTMLInputElement>("qb-outline").checked && !custom ? b : null);
 }
 
 function readBuilder(): Builder {
@@ -314,7 +317,6 @@ function builderChanged() {
   if (!overview) builderTimer = window.setTimeout(applyQuery, 250);   // a large file waits for Apply
 }
 // a new frame for the cone keeps its direction: convert the centre
-const CONE_FRAMES: Record<ConeFrame, Frame> = { ICRS: "equatorial", GALACTIC: "galactic", SUPERGALACTIC: "supergalactic" };
 $("qb-cframe").addEventListener("change", () => {
   const to = $<HTMLSelectElement>("qb-cframe").value as ConeFrame;
   const v = toSG(CONE_FRAMES[builder.cone.frame], builder.cone.lon, builder.cone.lat);
@@ -323,8 +325,9 @@ $("qb-cframe").addEventListener("change", () => {
   setNum("qb-clat", +lat.toFixed(2));
 });
 for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#builder input, #builder select"))
-  el.addEventListener(el instanceof HTMLSelectElement || el.type === "checkbox" ? "change" : "input", builderChanged);
+  if (el.id !== "qb-outline" && el.id !== "region-colour") el.addEventListener(el instanceof HTMLSelectElement || el.type === "checkbox" ? "change" : "input", builderChanged);
 $("query").addEventListener("input", syncBuilder);
+$("qb-outline").addEventListener("change", syncBuilder);   // only shows or hides the outline
 syncBuilder();
 for (const [name, text] of Object.entries(COLUMNS)) {
   const dt = document.createElement("dt"), dd = document.createElement("dd");

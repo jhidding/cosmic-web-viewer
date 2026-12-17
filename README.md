@@ -74,7 +74,10 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   It writes the ADQL below, which stays what is applied, saved and shared; a
   query of the same form, typed or from the examples, is read back into the
   form. On a web loaded whole a change applies at once; on a large file it
-  waits for Apply.
+  waits for Apply. The region is outlined in the view (a wire sphere, the
+  spheres of a shell, a cone with its end rings, the slab as a box; the cone
+  and a sphere seen from outside also on the sky map), so one can see what a
+  selection takes in before streaming a large file for it.
 - **Selection in ADQL**, compiled to GLSL and evaluated per pixel, so
   conditions on position cut walls and filaments exactly (`by = :cut`):
 
@@ -132,6 +135,7 @@ TypeScript, Vite and plain WebGL2; the only runtime dependency is `fflate`
 | `src/shaders.ts` | projections, palettes, OIT; all geometry is fetched by `gl_VertexID` |
 | `src/query.ts` | ADQL subset → GLSL `qSelect(pos, measure, type, dim)`, and the same in JavaScript |
 | `src/builder.ts` | the selection form: sphere, shell, cone and slab queries, written and read back |
+| `src/region.ts` | the outline of the selection form's region, in 3D and on the sky |
 | `src/catalogues.ts`, `src/labels.ts` | 2MRS and Abell positions, label placement |
 | `src/landmarks.ts`, `src/voids.ts` | named clusters; the named voids of the thesis atlas |
 | `src/renderer.ts` | OIT pass, composite, overlays, nodes |
