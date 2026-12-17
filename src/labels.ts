@@ -9,6 +9,29 @@ export interface LabelCandidate {
   colour: string;
   offset: number;         // CSS pixels from the anchor (the marker radius)
   italic?: boolean;
+  bold?: boolean;
+  /** a marker drawn with the label, whether or not the label fits */
+  glyph?: "diamond" | "star";
+}
+
+function drawGlyph(ctx: CanvasRenderingContext2D, l: LabelCandidate) {
+  const r = l.offset, x = l.x, y = l.y;
+  ctx.beginPath();
+  if (l.glyph === "diamond") {
+    ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
+  } else {
+    for (let k = 0; k < 10; k++) {
+      const a = -Math.PI / 2 + (k * Math.PI) / 5, q = k % 2 ? 0.45 * r : r;
+      ctx[k ? "lineTo" : "moveTo"](x + q * Math.cos(a), y + q * Math.sin(a));
+    }
+    ctx.closePath();
+  }
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = "rgba(11, 13, 18, 0.85)";
+  ctx.stroke();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = l.colour;
+  ctx.stroke();
 }
 
 export function drawLabels(canvas: HTMLCanvasElement, labels: LabelCandidate[], max = 400) {
@@ -24,10 +47,15 @@ export function drawLabels(canvas: HTMLCanvasElement, labels: LabelCandidate[], 
   const placed: [number, number, number, number][] = [];
   const overlaps = (b: [number, number, number, number]) =>
     placed.some(p => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1]);
+  // the glyphs first, so labels can avoid them
+  for (const l of labels) if (l.glyph) {
+    drawGlyph(ctx, l);
+    placed.push([l.x - l.offset, l.y - l.offset, l.x + l.offset, l.y + l.offset]);
+  }
   let n = 0;
   for (const l of labels) {
     if (n >= max) break;
-    ctx.font = `${l.italic ? "italic " : ""}11px system-ui, sans-serif`;
+    ctx.font = `${l.italic ? "italic " : ""}${l.bold ? "600 12px" : "11px"} system-ui, sans-serif`;
     const tw = ctx.measureText(l.text).width;
     const x = l.x + l.offset + 2, y = l.y;
     const box: [number, number, number, number] = [x - 2, y - 7, x + tw + 2, y + 7];

@@ -38,7 +38,7 @@ const style: Style = {
   filamentAlpha: FILAMENT_STYLES.white.alpha, minFilament: 0, showFilaments: true,
   nodeSize: [2, 2.5, 10], nodeWorld: 0.2, nodesOnTop: false, nodeColour: [0.9, 0.1, 0.15, 0.9], showNodes: true, showGrid: true,
   background: [0.043, 0.051, 0.071],
-  showGalaxies: false, showAbell: false, labelAbell: true, labelGalaxies: true, galaxyLabelK: 8,
+  showGalaxies: false, showAbell: false, showLandmarks: true, labelAbell: true, labelGalaxies: true, galaxyLabelK: 8,
   redshiftFrame: "local_group", markerScale: 1, depthCue: 0.6, wallShading: 0.5,
 };
 
@@ -82,6 +82,7 @@ function readStyle() {
   style.showGrid = $<HTMLInputElement>("show-grid").checked;
   style.showGalaxies = $<HTMLInputElement>("show-galaxies").checked;
   style.showAbell = $<HTMLInputElement>("show-abell").checked;
+  style.showLandmarks = $<HTMLInputElement>("show-landmarks").checked;
   style.labelAbell = $<HTMLInputElement>("label-abell").checked;
   style.labelGalaxies = $<HTMLInputElement>("label-galaxies").checked;
   style.galaxyLabelK = num("galaxy-label-k");

@@ -8,6 +8,7 @@ import { compileQuery, compileQueryJs, type Predicate } from "./query";
 import { SG_TO, mat3Uniform, apply, cross, unit, type Vec3 } from "./coords";
 import { catalogueTable, positionOf, czIn, type Catalogue, type CatalogueKind, type RedshiftFrame } from "./catalogues";
 import { drawLabels, type LabelCandidate } from "./labels";
+import { namedClusters } from "./landmarks";
 import { Orbit, Sky } from "./camera";
 import { skyGrid, mapOutline, boxLines, type Lines } from "./overlay";
 
@@ -33,6 +34,7 @@ export interface Style {
   background: Vec3;
   showGalaxies: boolean;
   showAbell: boolean;
+  showLandmarks: boolean;          // the Local Group and well-known clusters, named
   labelAbell: boolean;
   labelGalaxies: boolean;
   galaxyLabelK: number;            // label named galaxies brighter than this K_s
@@ -69,6 +71,7 @@ export class Renderer {
   private catalogueProgram!: Program;
   private predicate: Predicate = () => true;
   private catalogues = new Map<CatalogueKind, LoadedCatalogue>();
+  private named = namedClusters();
   private lastViewProj: ArrayLike<number> = new Float32Array(16);
   /** A 2D canvas over the WebGL one, for labels. */
   labelCanvas: HTMLCanvasElement | null = null;
@@ -455,7 +458,30 @@ export class Renderer {
                    priority: (kind === "abell" ? 100 : 0) + cat.priority[i] });
       }
     }
+    if (s.showLandmarks) out.push(...this.landmarkCandidates(cw, ch));
     return out.sort((a, b) => b.priority - a.priority);
+  }
+
+  /** The Local Group (3D only: on the sky map it is the centre of projection) and the named clusters in the selection. */
+  private landmarkCandidates(cw: number, ch: number): (LabelCandidate & { priority: number })[] {
+    const s = this.style, out: (LabelCandidate & { priority: number })[] = [];
+    const colour = "rgb(255, 255, 255)";
+    if (this.mode === 0) {
+      const xy = this.project(this.observer);
+      if (xy) out.push({ x: xy[0], y: xy[1], text: "Local Group", colour, offset: 8, bold: true, glyph: "star", priority: 2000 });
+    }
+    const c = this.named;
+    const [lo, hi] = this.web?.meta.bounds ?? [[-Infinity, -Infinity, -Infinity], [Infinity, Infinity, Infinity]];
+    for (let i = 0; i < c.count; i++) {
+      const cz = czIn(c, i, s.redshiftFrame);
+      const pos = positionOf(c, i, this.observer, s.redshiftFrame);
+      if (pos.some((v, k) => v < lo[k] || v > hi[k])) continue;          // outside the box
+      if (!this.predicate(pos, cz, 6, -1)) continue;                       // selected as an 'abell' row
+      const xy = this.project(pos);
+      if (!xy || xy[0] < 0 || xy[0] > cw || xy[1] < 0 || xy[1] > ch) continue;
+      out.push({ x: xy[0], y: xy[1], text: c.names[i]!, colour, offset: 6, bold: true, glyph: "diamond", priority: 1000 + c.priority[i] });
+    }
+    return out;
   }
 
   private bindTextures() {
