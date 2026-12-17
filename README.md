@@ -70,7 +70,14 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   true perspective. "Draw on top of walls"
   restores the marker style of the thesis maps.
 - **Selection builder**: a form for a sphere, a shell or a cone around the
-  observer, or a slab along an SG axis, and which kinds of objects to include.
+  observer, or a slab (across an SG axis, through three points, or at a point
+  with a normal), and which kinds of objects to include. A point is typed as
+  `x, y, z` (SG, h⁻¹Mpc from the observer) or as a name, offered as you type:
+  a well-known cluster, an Abell cluster, a 2MRS galaxy, an atlas void or a
+  Tully et al. minimum, at its place in the view (catalogue objects in
+  redshift space). The query holds the numbers; a comment line above it keeps
+  the names, e.g. `-- slab through: Virgo; Perseus; Centaurus`, and the form
+  shows them again as long as they still give the same plane.
   It writes the ADQL below, which stays what is applied, saved and shared; a
   query of the same form, typed or from the examples, is read back into the
   form. On a web loaded whole a change applies at once; on a large file it

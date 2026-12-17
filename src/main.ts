@@ -8,7 +8,7 @@ import { fromSG, toSG, type Frame, type Vec3 } from "./coords";
 import { loadCatalogue, type CatalogueKind, type RedshiftFrame } from "./catalogues";
 import { loadVoids, loadMinima } from "./voids";
 import { CONE_FRAMES } from "./region";
-import { builderQuery, parseBuilderQuery, DEFAULT_BUILDER, KINDS, type Builder, type Shape, type Frame as ConeFrame, type Axis } from "./builder";
+import { builderQuery, parseBuilderQuery, resolveBuilder, DEFAULT_BUILDER, KINDS, type Builder, type Shape, type SlabMode, type Frame as ConeFrame, type Axis } from "./builder";
 import { PALETTES, rampCss } from "./palettes";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -136,7 +136,7 @@ function ensureCatalogue(kind: CatalogueKind) {
   const status = $(kind === "galaxy" ? "galaxy-status" : "abell-status");
   status.textContent = "loading…";
   loading.set(kind, loadCatalogue(kind).then(
-    cat => { renderer.setCatalogue(kind, cat); status.textContent = `${cat.count.toLocaleString("en")}`; },
+    cat => { renderer.setCatalogue(kind, cat); status.textContent = `${cat.count.toLocaleString("en")}`; namesLoaded(); },
     err => { status.textContent = String(err.message ?? err); loading.delete(kind); },
   ));
 }
@@ -149,7 +149,7 @@ function ensureVoids() {
   const status = $("void-status");
   status.textContent = "loading…";
   voidsLoading = loadVoids().then(
-    cat => { renderer.setVoids(cat); status.textContent = `${cat.voids.length}`; },
+    cat => { renderer.setVoids(cat); status.textContent = `${cat.voids.length}`; namesLoaded(); },
     err => { status.textContent = String(err.message ?? err); voidsLoading = null; },
   );
 }
@@ -161,7 +161,7 @@ function ensureMinima() {
   const status = $("minima-status");
   status.textContent = "loading…";
   minimaLoading = loadMinima().then(
-    cat => { renderer.setMinima(cat); status.textContent = `${cat.minima.length}`; },
+    cat => { renderer.setMinima(cat); status.textContent = `${cat.minima.length}`; namesLoaded(); },
     err => { status.textContent = String(err.message ?? err); minimaLoading = null; },
   );
 }
@@ -270,38 +270,76 @@ let builder: Builder = structuredClone(DEFAULT_BUILDER);
 const numOrNull = (id: string) => { const v = $<HTMLInputElement>(id).value.trim(); return v === "" ? null : Number(v); };
 const setNum = (id: string, v: number | null) => ($<HTMLInputElement>(id).value = v === null ? "" : String(v));
 
-function showBuilder(b: Builder, custom: boolean) {
+/** The names one can give for a point, without case or spaces, and "Abell 1656" for "A1656". */
+const nameKey = (name: string) => name.toLowerCase().replace(/\s+/g, "").replace(/^abell(?=s?\d)/, "a");
+
+/** Where a named object is, relative to the observer. */
+function resolveName(name: string): Vec3 | null {
+  const key = nameKey(name), o = renderer.observer;
+  const m = renderer.markers().find(m => nameKey(m.name) === key);
+  return m ? [m.position[0] - o[0], m.position[1] - o[1], m.position[2] - o[2]] : null;
+}
+
+/** Offer the names of the loaded catalogues in the point fields. */
+function refreshMarkers() {
+  const list = $("qb-markers"), seen = new Set<string>();
+  list.replaceChildren(...renderer.markers().filter(m => !seen.has(m.name) && seen.add(m.name)).map(m => {
+    const o = document.createElement("option");
+    o.value = m.name;
+    return o;
+  }));
+}
+
+/** New names: offer them, and try again a point that was not known. */
+function namesLoaded() {
+  refreshMarkers();
+  if ($("qb-status").classList.contains("error")) builderChanged();
+  else syncBuilder();                            // a comment may name what is only now known
+}
+
+function showBuilder(b: Builder, custom: boolean, error: string | null = null) {
   $<HTMLSelectElement>("qb-shape").value = b.shape;
-  b.sphere.centre.forEach((v, k) => setNum(`qb-s${"xyz"[k]}`, v));
+  const setText = (id: string, v: string) => { const el = $<HTMLInputElement>(id); if (el.value !== v) el.value = v; };
+  setText("qb-sc", b.sphere.centre);
   setNum("qb-sr", b.sphere.radius);
   setNum("qb-dmin", b.shell.min); setNum("qb-dmax", b.shell.max);
   $<HTMLSelectElement>("qb-cframe").value = b.cone.frame;
   setNum("qb-clon", b.cone.lon); setNum("qb-clat", b.cone.lat); setNum("qb-crad", b.cone.radius);
   setNum("qb-cmin", b.cone.min); setNum("qb-cmax", b.cone.max);
+  $<HTMLSelectElement>("qb-smode").value = b.slab.mode;
+  b.slab.points.forEach((t, k) => setText(`qb-p${k + 1}`, t));
+  setText("qb-p0", b.slab.point); setText("qb-normal", b.slab.normal);
   $<HTMLSelectElement>("qb-axis").value = b.slab.axis;
   setNum("qb-scentre", b.slab.centre); setNum("qb-shalf", b.slab.half);
   for (const k of KINDS) $<HTMLInputElement>(`qb-k-${k}`).checked = b.kinds.includes(k);
-  for (const row of document.querySelectorAll<HTMLElement>("#builder .qb")) row.hidden = row.dataset.shape !== b.shape;
+  for (const row of document.querySelectorAll<HTMLElement>("#builder .qb"))
+    row.hidden = !row.dataset.shape!.split(" ").includes(b.shape) || (row.dataset.slab !== undefined && row.dataset.slab !== b.slab.mode);
   $("builder").classList.toggle("custom", custom);
-  $("qb-status").textContent = custom ? "custom query, see below" : "";
-  renderer.setRegion($<HTMLInputElement>("qb-outline").checked && !custom ? b : null);
+  $("qb-status").textContent = error ?? (custom ? "custom query, see below" : "");
+  $("qb-status").classList.toggle("error", error !== null);
+  renderer.setRegion($<HTMLInputElement>("qb-outline").checked && !custom && error === null ? b : null);
 }
 
 function readBuilder(): Builder {
   return {
     shape: $<HTMLSelectElement>("qb-shape").value as Shape,
-    sphere: { centre: [num("qb-sx"), num("qb-sy"), num("qb-sz")], radius: num("qb-sr") },
+    sphere: { ...builder.sphere, centre: $<HTMLInputElement>("qb-sc").value, radius: num("qb-sr") },
     shell: { min: num("qb-dmin"), max: num("qb-dmax") },
     cone: { frame: $<HTMLSelectElement>("qb-cframe").value as ConeFrame, lon: num("qb-clon"), lat: num("qb-clat"),
             radius: num("qb-crad"), min: numOrNull("qb-cmin"), max: numOrNull("qb-cmax") },
-    slab: { axis: $<HTMLSelectElement>("qb-axis").value as Axis, centre: num("qb-scentre"), half: num("qb-shalf") },
+    slab: {
+      ...builder.slab, mode: $<HTMLSelectElement>("qb-smode").value as SlabMode,
+      axis: $<HTMLSelectElement>("qb-axis").value as Axis, centre: num("qb-scentre"), half: num("qb-shalf"),
+      points: [1, 2, 3].map(k => $<HTMLInputElement>(`qb-p${k}`).value) as [string, string, string],
+      point: $<HTMLInputElement>("qb-p0").value, normal: $<HTMLInputElement>("qb-normal").value,
+    },
     kinds: KINDS.filter(k => $<HTMLInputElement>(`qb-k-${k}`).checked),
   };
 }
 
 /** Read the query box into the form, or mark the form custom. */
 function syncBuilder() {
-  const parsed = parseBuilderQuery($<HTMLTextAreaElement>("query").value, builder);
+  const parsed = parseBuilderQuery($<HTMLTextAreaElement>("query").value, builder, resolveName);
   if (parsed) builder = parsed;
   showBuilder(builder, !parsed);
 }
@@ -310,8 +348,10 @@ let builderTimer = 0;
 function builderChanged() {
   builder = readBuilder();
   if ([builder.sphere.radius, builder.shell.min, builder.shell.max, builder.cone.lon, builder.cone.lat, builder.cone.radius,
-       builder.slab.centre, builder.slab.half, ...builder.sphere.centre].some(v => !Number.isFinite(v))) return;
-  showBuilder(builder, false);
+       builder.slab.centre, builder.slab.half].some(v => !Number.isFinite(v))) return;
+  const error = resolveBuilder(builder, resolveName);
+  showBuilder(builder, false, error);
+  if (error !== null) return;                  // the query keeps its last good form
   $<HTMLTextAreaElement>("query").value = builderQuery(builder);
   clearTimeout(builderTimer);
   if (!overview) builderTimer = window.setTimeout(applyQuery, 250);   // a large file waits for Apply
@@ -327,7 +367,11 @@ $("qb-cframe").addEventListener("change", () => {
 for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#builder input, #builder select"))
   if (el.id !== "qb-outline" && el.id !== "region-colour") el.addEventListener(el instanceof HTMLSelectElement || el.type === "checkbox" ? "change" : "input", builderChanged);
 $("query").addEventListener("input", syncBuilder);
+refreshMarkers();
 $("qb-outline").addEventListener("change", syncBuilder);   // only shows or hides the outline
+// names come from the catalogues: load the small ones when a point is first typed
+for (const el of document.querySelectorAll<HTMLInputElement>("#builder input.point"))
+  el.addEventListener("focus", () => { ensureCatalogue("abell"); ensureVoids(); ensureMinima(); ensureCatalogue("galaxy"); }, { once: true });
 syncBuilder();
 for (const [name, text] of Object.entries(COLUMNS)) {
   const dt = document.createElement("dt"), dd = document.createElement("dd");

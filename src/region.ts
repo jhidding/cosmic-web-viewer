@@ -5,7 +5,7 @@
 // the sky map (space 1) they are directions from the observer, which only the
 // cone and a sphere around a point away from the observer have.
 
-import { type Vec3, type Frame, toSG, cross, unit, norm } from "./coords";
+import { type Vec3, type Frame, toSG, cross, unit, norm, dot } from "./coords";
 import { LineBuilder, type Lines, type RGBA } from "./overlay";
 import type { Builder, Frame as ConeFrame } from "./builder";
 
@@ -48,6 +48,36 @@ function box(g: LineBuilder, lo: Vec3, hi: Vec3, colour: RGBA) {
     for (const bit of [1, 2, 4]) if (!(i & bit)) g.segment(corner(i), corner(i | bit), colour);
 }
 
+/** The polygon where the plane n · (X - o) = d cuts the box [lo, hi], or nothing if it misses it. */
+function section(g: LineBuilder, n: Vec3, d: number, o: Vec3, lo: Vec3, hi: Vec3, colour: RGBA) {
+  const corner = (i: number): Vec3 => [i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]];
+  const f = (p: Vec3) => dot(n, [p[0] - o[0], p[1] - o[1], p[2] - o[2]]) - d;
+  const ps: Vec3[] = [];
+  for (let i = 0; i < 8; i++)
+    for (const bit of [1, 2, 4]) {
+      if (i & bit) continue;
+      const a = corner(i), b = corner(i | bit), fa = f(a), fb = f(b);
+      if ((fa > 0) === (fb > 0) || fa === fb) continue;
+      const t = fa / (fa - fb);
+      ps.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])]);
+    }
+  if (ps.length < 3) return;
+  const c = ps.reduce((s, p) => add(s, p, 1 / ps.length), [0, 0, 0] as Vec3);
+  const [e1, e2] = basis(n);
+  const angle = (p: Vec3) => { const r: Vec3 = [p[0] - c[0], p[1] - c[1], p[2] - c[2]]; return Math.atan2(dot(r, e2), dot(r, e1)); };
+  ps.sort((p, q) => angle(p) - angle(q));
+  g.polyline([...ps, ps[0]], colour);
+}
+
+/** A small three-axis cross at p. */
+function marker(g: LineBuilder, p: Vec3, r: number, colour: RGBA) {
+  for (const k of [0, 1, 2]) {
+    const d: Vec3 = [0, 0, 0];
+    d[k] = r;
+    g.segment(add(p, d, -1), add(p, d), colour);
+  }
+}
+
 /**
  * The outline of the builder's region, with the observer at `observer` in a
  * box [lo, hi]: [3D lines, sky lines]. Null for "everything".
@@ -69,7 +99,7 @@ export function regionLines(b: Builder, observer: Vec3, lo: Vec3, hi: Vec3, colo
   switch (b.shape) {
     case "all": return null;
     case "sphere": {
-      const c = add(observer, b.sphere.centre), r = Math.abs(b.sphere.radius), d = norm(b.sphere.centre);
+      const c = add(observer, b.sphere.at), r = Math.abs(b.sphere.radius), d = norm(b.sphere.at);
       sphere(world, c, r, strong);
       if (d > r) skyCircle(direction(c), Math.asin(r / d));
       break;
@@ -101,7 +131,15 @@ export function regionLines(b: Builder, observer: Vec3, lo: Vec3, hi: Vec3, colo
       const blo: Vec3 = [...lo], bhi: Vec3 = [...hi];
       blo[k] = Math.max(lo[k], observer[k] + b.slab.centre - h);
       bhi[k] = Math.min(hi[k], observer[k] + b.slab.centre + h);
-      if (blo[k] <= bhi[k]) box(world, blo, bhi, strong);
+      if (b.slab.mode !== "axis") {
+        // a slab in any direction: where its two faces, and fainter its middle, cut the box; and the points it was given
+        const { normal: n, offset: d } = b.slab.plane;
+        section(world, n, d - h, observer, lo, hi, strong);
+        section(world, n, d + h, observer, lo, hi, strong);
+        section(world, n, d, observer, lo, hi, faint);
+        const size = 0.015 * norm([hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]]);
+        for (const a of b.slab.anchors) marker(world, add(observer, a), size, strong);
+      } else if (blo[k] <= bhi[k]) box(world, blo, bhi, strong);
       break;
     }
   }

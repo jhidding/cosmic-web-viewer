@@ -330,6 +330,31 @@ export class Renderer {
     return this.regionOverlays.list;
   }
 
+  /**
+   * The objects one can name in the selection form, with their positions in the
+   * box: the observer, the Local Group, the well-known clusters, and the named
+   * objects of whichever catalogues are loaded (Abell clusters, 2MRS galaxies,
+   * the atlas voids, the minima of Tully et al.). Earlier entries win a name.
+   */
+  markers(): { name: string; position: Vec3 }[] {
+    const out: { name: string; position: Vec3 }[] = [
+      { name: "observer", position: [...this.observer] }, { name: "Local Group", position: this.localGroup },
+    ];
+    const frame = this.style.redshiftFrame;
+    const named = (cat: Catalogue) => {
+      for (let i = 0; i < cat.count; i++) {
+        const name = cat.names[i];
+        if (name && czIn(cat, i, frame) > 0) out.push({ name, position: positionOf(cat, i, this.observer, frame) });
+      }
+    };
+    named(this.named);
+    const lg = this.localGroup;
+    for (const v of this.voids?.voids ?? []) out.push({ name: v.name, position: voidPosition(v, lg) });
+    for (const m of this.minima?.minima ?? []) out.push({ name: m.name, position: voidPosition(m, lg) });
+    for (const kind of ["abell", "galaxy"] as const) { const c = this.catalogues.get(kind); if (c) named(c.cat); }
+    return out;
+  }
+
   /** Show the named voids, or hide them with null. */
   setVoids(cat: VoidCatalogue | null) {
     this.voids = cat;

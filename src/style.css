@@ -76,6 +76,8 @@ button.primary { background: var(--accent); color: #1b1305; border-color: var(--
 .columns dt { font-family: ui-monospace, Menlo, monospace; color: var(--accent); }
 .columns dd { margin: 0; color: var(--muted); }
 .builder .qb[hidden] { display: none; }
+.builder input.point { width: 200px; }
+.builder #qb-status.error { color: var(--error, #f87171); }
 .builder .kinds { flex-wrap: wrap; gap: 2px 10px; }
 .builder.custom .qb, .builder.custom .kinds { opacity: 0.45; }
 details summary { cursor: pointer; color: var(--muted); margin: 6px 0; }
