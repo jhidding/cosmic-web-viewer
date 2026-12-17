@@ -104,9 +104,10 @@
       <h2>Filaments</h2>
       <div class="row">
         <label class="check"><input id="show-filaments" type="checkbox" checked /> show</label>
-        <select id="filament-style">
-          <option value="white">white</option>
-          <option value="red">red, with red clusters</option>
+        <input id="filament-colour" class="colour" type="color" value="#ffffff" title="Colour of the filaments" />
+        <select id="filament-style" title="How width and opacity grow with the cross-section">
+          <option value="bold">bold</option>
+          <option value="fine">fine (thesis)</option>
         </select>
       </div>
       <div class="row"><label>scale <input id="fil-lo" type="number" step="any" value="2" /> – <input id="fil-hi" type="number" step="any" value="150" /> <span class="unit">Δq²</span></label></div>
@@ -118,6 +119,7 @@
       <h2>Clusters</h2>
       <div class="row">
         <label class="check"><input id="show-nodes" type="checkbox" checked /> show</label>
+        <input id="node-colour" class="colour" type="color" value="#ffffff" title="Colour of the clusters" />
         <label>size <input id="node-size" type="range" min="0" max="4" step="0.05" value="1" /></label>
       </div>
       <div class="row"><label class="check" title="Otherwise clusters and catalogue markers are hidden behind nearer walls and filaments"><input id="nodes-on-top" type="checkbox" /> draw markers on top of walls</label></div>
@@ -126,9 +128,12 @@
 
     <section>
       <h2>Catalogues</h2>
-      <div class="row"><label class="check" title="A star at the observer (3D), and diamonds for Virgo, Fornax, Centaurus, Hydra, Norma, Pisces, Perseus, Leo, Coma, Hercules and Shapley"><input id="show-landmarks" type="checkbox" checked /> Local Group and named clusters</label></div>
-      <div class="row"><label class="check"><input id="show-galaxies" type="checkbox" /> 2MRS galaxies</label> <span id="galaxy-status" class="unit"></span></div>
-      <div class="row"><label class="check"><input id="show-abell" type="checkbox" /> Abell clusters</label> <span id="abell-status" class="unit"></span></div>
+      <div class="row"><label class="check" title="A star at the observer (3D), and diamonds for Virgo, Fornax, Centaurus, Hydra, Norma, Pisces, Perseus, Leo, Coma, Hercules and Shapley"><input id="show-landmarks" type="checkbox" checked /> Local Group and named clusters</label>
+        <input id="landmark-colour" class="colour" type="color" value="#ffffff" title="Colour of the Local Group and the named clusters" /></div>
+      <div class="row"><label class="check"><input id="show-galaxies" type="checkbox" /> 2MRS galaxies</label>
+        <input id="galaxy-colour" class="colour" type="color" value="#73ccff" title="Colour of the galaxies and their labels" /> <span id="galaxy-status" class="unit"></span></div>
+      <div class="row"><label class="check"><input id="show-abell" type="checkbox" /> Abell clusters</label>
+        <input id="abell-colour" class="colour" type="color" value="#8cff73" title="Colour of the Abell clusters and their labels" /> <span id="abell-status" class="unit"></span></div>
       <div class="row"><label class="check"><input id="label-abell" type="checkbox" checked /> label clusters</label></div>
       <div class="row"><label class="check"><input id="label-galaxies" type="checkbox" checked /> label galaxies with Kₛ &lt;</label> <input id="galaxy-label-k" type="number" step="0.5" value="8" /></div>
       <div class="row"><label>redshift frame <select id="redshift-frame">

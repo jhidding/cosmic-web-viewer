@@ -38,6 +38,14 @@ input[type="number"], input[type="text"], select, textarea {
 }
 input[type="number"] { width: 64px; }
 #view-name, #saved-views { flex: 1; min-width: 0; }
+/* a colour box that opens the browser's colour picker */
+input[type="color"].colour {
+  width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 3px;
+  background: none; cursor: pointer; flex: none;
+}
+input[type="color"].colour::-webkit-color-swatch-wrapper { padding: 0; }
+input[type="color"].colour::-webkit-color-swatch { border: none; border-radius: 2px; }
+input[type="color"].colour::-moz-color-swatch { border: none; border-radius: 2px; }
 .swatch { display: block; width: 100%; height: 8px; border-radius: 2px; border: 1px solid var(--line); }
 input[type="range"] { width: 140px; accent-color: var(--accent); }
 input[type="checkbox"] { accent-color: var(--accent); }

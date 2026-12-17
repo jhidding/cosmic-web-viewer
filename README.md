@@ -50,9 +50,13 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   `web_graphics.md`), and from `web_graphics.md` the classic blue
   `wall_material` and the thesis `wall_palette` (made for print on white:
   there darker means denser). Whatever the colour shows, brightness and
-  opacity grow with surface density, so dense walls stand out. Red or white filaments with
-  logarithmic width; cluster markers sized by `cbrt(mass)`. Walls are lit
+  opacity grow with surface density, so dense walls stand out. Walls are lit
   from the viewer's upper left, on both faces, so their tilt shows.
+- **Other colours**: filaments, clusters, the two catalogues (markers and
+  labels) and the named clusters each have a colour box that opens the
+  colour picker. Filaments are bold or fine (the thesis style, opacity growing
+  with cross-section), with logarithmic width; cluster markers are sized by
+  `cbrt(mass)`.
 - **Depth cue**: farther walls, filaments and clusters lose their saturation,
   darken and fade towards the background, and filaments thin, over the depth of
   the selection (from the eye in 3D, from the observer on the sky map).

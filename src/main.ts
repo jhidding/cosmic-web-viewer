@@ -11,9 +11,17 @@ import { PALETTES, rampCss } from "./palettes";
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const num = (id: string) => Number($<HTMLInputElement>(id).value);
 
+/** a colour input as RGB in [0, 1] */
+const colour = (id: string): Vec3 => {
+  const v = $<HTMLInputElement>(id).value;
+  return [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16) / 255) as Vec3;
+};
+
+// how width (px) and opacity of a filament grow with its cross-section: bold,
+// or fine with opacity growing, as the red filaments of the thesis maps
 const FILAMENT_STYLES = {
-  red: { colour: [0.85, 0.25, 0.1] as Vec3, width: [0.4, 1.6] as [number, number], alpha: [0.5, 1] as [number, number] },
-  white: { colour: [1, 1, 1] as Vec3, width: [0.3, 2.7] as [number, number], alpha: [0.75, 0.75] as [number, number] },
+  bold: { width: [0.3, 2.7] as [number, number], alpha: [0.75, 0.75] as [number, number] },
+  fine: { width: [0.4, 1.6] as [number, number], alpha: [0.5, 1] as [number, number] },
 };
 
 const QUERY_PRESETS: [string, string][] = [
@@ -35,12 +43,13 @@ const SKY_PRESETS: [string, number, number][] = [
 
 const style: Style = {
   wallColourBy: 0, wallPalette: 0, wallReverse: false, densityRange: [3, 7], distanceRange: [10, 60], wallOpacity: 1, minWall: 3, showWalls: true,
-  filamentColour: FILAMENT_STYLES.white.colour, filamentRange: [2, 150], filamentWidth: FILAMENT_STYLES.white.width,
-  filamentAlpha: FILAMENT_STYLES.white.alpha, minFilament: 5, showFilaments: true,
-  nodeSize: [2, 2.5, 10], nodeWorld: 0.2, nodesOnTop: false, nodeColour: [0.9, 0.1, 0.15, 0.9], showNodes: true, showGrid: true,
+  filamentColour: [1, 1, 1], filamentRange: [2, 150], filamentWidth: FILAMENT_STYLES.bold.width,
+  filamentAlpha: FILAMENT_STYLES.bold.alpha, minFilament: 5, showFilaments: true,
+  nodeSize: [2, 2.5, 10], nodeWorld: 0.2, nodesOnTop: false, nodeColour: [1, 1, 1, 0.9], showNodes: true, showGrid: true,
   background: [0.043, 0.051, 0.071],
   showGalaxies: false, showAbell: false, showLandmarks: true, labelAbell: true, labelGalaxies: true, galaxyLabelK: 8,
-  redshiftFrame: "local_group", markerScale: 1, depthCue: 0.6, wallShading: 0.5,
+  redshiftFrame: "local_group", markerScale: 1,
+  catalogueColour: { galaxy: [0.45, 0.8, 1], abell: [0.55, 1, 0.45] }, landmarkColour: [1, 1, 1], depthCue: 0.6, wallShading: 0.5,
 };
 
 const canvas = $<HTMLCanvasElement>("canvas");
@@ -76,7 +85,7 @@ function readStyle() {
   style.showFilaments = $<HTMLInputElement>("show-filaments").checked;
   const fs = FILAMENT_STYLES[$<HTMLSelectElement>("filament-style").value as keyof typeof FILAMENT_STYLES];
   const w = num("fil-width");
-  style.filamentColour = fs.colour;
+  style.filamentColour = colour("filament-colour");
   style.filamentWidth = [fs.width[0] * w, fs.width[1] * w];
   style.filamentAlpha = fs.alpha;
   style.filamentRange = [num("fil-lo") * dq * dq, num("fil-hi") * dq * dq];
@@ -88,8 +97,9 @@ function readStyle() {
   style.nodeSize = renderer.mode === 1 ? [2 * s, 2.5 * s, 10] : [3, 0, 1];
   style.nodeWorld = 0.2 * s;
   style.nodesOnTop = $<HTMLInputElement>("nodes-on-top").checked;
-  // white stands out against the red–yellow walls; red goes with the classic blue look
-  style.nodeColour = fs === FILAMENT_STYLES.red ? [0.9, 0.1, 0.15, 0.9] : [1, 1, 1, 0.9];
+  style.nodeColour = [...colour("node-colour"), 0.9];
+  style.catalogueColour = { galaxy: colour("galaxy-colour"), abell: colour("abell-colour") };
+  style.landmarkColour = colour("landmark-colour");
   style.showGrid = $<HTMLInputElement>("show-grid").checked;
   style.showGalaxies = $<HTMLInputElement>("show-galaxies").checked;
   style.showAbell = $<HTMLInputElement>("show-abell").checked;

@@ -43,15 +43,20 @@ export interface Style {
   galaxyLabelK: number;            // label named galaxies brighter than this K_s
   redshiftFrame: RedshiftFrame;
   markerScale: number;
+  catalogueColour: Record<CatalogueKind, Vec3>;
+  landmarkColour: Vec3;
   depthCue: number;                // 0 (off) to 1: desaturate and fade with depth
   wallShading: number;             // 0 (unlit) to 1
 }
 
-/** Marker colours of the catalogues: cool, to stand apart from the red–yellow walls. */
-export const CATALOGUE_STYLE: Record<CatalogueKind, { colour: [number, number, number, number]; css: string; size: [number, number] }> = {
-  galaxy: { colour: [0.45, 0.8, 1.0, 0.85], css: "rgb(140, 210, 255)", size: [1.5, 3] },
-  abell: { colour: [0.55, 1.0, 0.45, 0.95], css: "rgb(160, 255, 130)", size: [8, 8] },
+/** Marker opacity and size (px: a + b * size) of the catalogues; their colours are in the Style. */
+export const CATALOGUE_STYLE: Record<CatalogueKind, { alpha: number; size: [number, number] }> = {
+  galaxy: { alpha: 0.85, size: [1.5, 3] },
+  abell: { alpha: 0.95, size: [8, 8] },
 };
+
+/** A CSS colour for labels: the marker colour, a little lighter so small text stays legible. */
+const labelCss = (c: Vec3) => `rgb(${c.map(x => Math.round(255 * (0.8 * x + 0.2))).join(", ")})`;
 
 const INTS = ["uMode", "uColourBy", "uWallStyle", "uSpace", "uPoints", "uTris", "uFaces", "uFilaments", "uNodes", "uAccum", "uReveal", "uOpaque", "uCatalogue", "uRing"];
 
@@ -345,7 +350,7 @@ export class Renderer {
         gl.bindTexture(gl.TEXTURE_2D, texture);
         this.catalogueProgram.use().set({
           ...common, uCatalogue: 8, uRing: kind === "abell" ? 1 : 0,
-          uMarkerSize: [st.size[0] * s.markerScale * dpr, st.size[1] * s.markerScale * dpr], uMarkerColour: st.colour,
+          uMarkerSize: [st.size[0] * s.markerScale * dpr, st.size[1] * s.markerScale * dpr], uMarkerColour: [...s.catalogueColour[kind], st.alpha],
         }, INTS);
         gl.drawArrays(gl.POINTS, 0, c.count);
       }
@@ -458,7 +463,7 @@ export class Renderer {
         const xy = this.project(pos);
         if (!xy || xy[0] < 0 || xy[0] > cw || xy[1] < 0 || xy[1] > ch) continue;
         const radius = 0.5 * (st.size[0] + st.size[1] * cat.size[i]) * s.markerScale;
-        out.push({ x: xy[0], y: xy[1], text: name, colour: st.css, offset: radius, italic: kind === "galaxy",
+        out.push({ x: xy[0], y: xy[1], text: name, colour: labelCss(s.catalogueColour[kind]), offset: radius, italic: kind === "galaxy",
                    priority: (kind === "abell" ? 100 : 0) + cat.priority[i] });
       }
     }
@@ -469,7 +474,7 @@ export class Renderer {
   /** The Local Group (3D only: on the sky map it is the centre of projection) and the named clusters in the selection. */
   private landmarkCandidates(cw: number, ch: number): (LabelCandidate & { priority: number })[] {
     const s = this.style, out: (LabelCandidate & { priority: number })[] = [];
-    const colour = "rgb(255, 255, 255)";
+    const colour = `rgb(${s.landmarkColour.map(x => Math.round(255 * x)).join(", ")})`;
     if (this.mode === 0) {
       const xy = this.project(this.observer);
       if (xy) out.push({ x: xy[0], y: xy[1], text: "Local Group", colour, offset: 8, bold: true, glyph: "star", priority: 2000 });
