@@ -1,6 +1,7 @@
 import "./style.css";
 import { Renderer, type Style } from "./renderer";
-import type { Web } from "./build";
+import type { Web, Selection } from "./build";
+import type { Request } from "./worker";
 import { COLUMNS, QueryError } from "./query";
 import { ShaderError } from "./gl";
 import { fromSG, type Frame, type Vec3 } from "./coords";
@@ -157,7 +158,10 @@ for (const [name, ra, dec] of [["Whole sky", NaN, NaN] as [string, number, numbe
 
 const showObserver = () => ["x", "y", "z"].forEach((c, k) => ($<HTMLInputElement>(`obs-${c}`).value = String(+renderer.observer[k].toFixed(3))));
 for (const c of ["x", "y", "z"])
-  $(`obs-${c}`).addEventListener("change", () => renderer.setObserver([num("obs-x"), num("obs-y"), num("obs-z")]));
+  $(`obs-${c}`).addEventListener("change", () => {
+    renderer.setObserver([num("obs-x"), num("obs-y"), num("obs-z")]);
+    if (overview) requestSelection();   // the selection is relative to the observer
+  });
 
 // ------------------------------------------------------------------ query
 
@@ -167,6 +171,7 @@ function applyQuery() {
   try {
     renderer.setQuery(q);
     err.hidden = true;
+    if (overview) requestSelection();
   } catch (e) {
     err.hidden = false;
     if (e instanceof QueryError) {
@@ -205,27 +210,92 @@ for (const [name, text] of Object.entries(COLUMNS)) {
 
 const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)} M` : n >= 1e4 ? `${(n / 1e3).toFixed(0)} k` : String(n));
 
-function load(file: File) {
+/** Budget for the tables of a web; larger files are loaded a selection at a time. */
+const MAX_BYTES = 1.5e9;
+const limits = () => ({ maxRows: renderer.gl.getParameter(renderer.gl.MAX_TEXTURE_SIZE) as number, maxBytes: MAX_BYTES });
+
+let worker: Worker | null = null;
+let loadMs = 0;
+/** The nodes of a file too large to draw whole; walls and filaments come with each selection. */
+let overview: Web | null = null;
+let selecting = 0;          // id of the selection being built, 0 if none
+let selectAgain = false;    // the query or observer changed while building
+let selectionId = 0;
+
+function setProgress(text: string, cls = "muted") {
   const progress = $("progress");
-  progress.hidden = false;
-  progress.textContent = `Loading ${file.name}…`;
+  progress.hidden = !text;
+  progress.textContent = text;
+  progress.className = cls;
+}
+
+function load(file: File) {
+  worker?.terminate();
+  overview = null; selecting = 0; selectAgain = false;
+  setProgress(`Loading ${file.name}…`);
   const t0 = performance.now();
-  const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-  worker.onmessage = (e: MessageEvent) => {
+  const w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  worker = w;
+  w.onmessage = (e: MessageEvent) => {
     const msg = e.data;
-    if (msg.kind === "progress") { progress.textContent = `${file.name}: ${msg.message}…`; return; }
-    worker.terminate();
-    if (msg.kind === "error") { progress.textContent = `Could not read ${file.name}: ${msg.message}`; progress.className = "error"; return; }
-    progress.className = "muted";
-    try {
-      show(msg.web as Web, file, performance.now() - t0);
-      progress.hidden = true;
-    } catch (err) {
-      progress.textContent = (err as Error).message;
-      progress.className = "error";
+    switch (msg.kind) {
+      case "progress": setProgress(`${file.name}: ${msg.message}…`); return;
+      case "error": setProgress(`Could not read ${file.name}: ${msg.message}`, "error"); w.terminate(); return;
+      case "done": {
+        const web = msg.web as Web;
+        if (!web.meta.partial) w.terminate();
+        try {
+          show(web, file, performance.now() - t0);
+          setProgress("");
+        } catch (err) {
+          setProgress((err as Error).message, "error");
+          return;
+        }
+        if (web.meta.partial) {
+          overview = web;
+          if ($<HTMLTextAreaElement>("query").value.trim()) requestSelection();
+          else setProgress(`This web is too large to draw whole (${fmt(web.meta.total.walls)} walls): `
+            + `only the clusters are shown. Write a selection, e.g. dist < 40, and apply it to load the walls and filaments in it.`);
+        }
+        return;
+      }
+      case "select-progress":
+        if (msg.id === selecting) setProgress(`Selecting walls and filaments… ${Math.floor(100 * msg.fraction)}%`);
+        return;
+      case "selected": case "select-error": {
+        if (msg.id !== selecting) return;
+        selecting = 0;
+        if (selectAgain) { selectAgain = false; requestSelection(); return; }
+        if (msg.kind === "select-error") { setProgress(msg.message, "error"); return; }
+        showSelection(msg.selection as Selection, file);
+        setProgress("");
+        return;
+      }
     }
   };
-  worker.postMessage(file);
+  w.postMessage({ kind: "open", file, ...limits() } satisfies Request);
+}
+
+/** Ask the worker for the walls and filaments of the current query; the latest request wins. */
+function requestSelection() {
+  if (!worker || !overview) return;
+  if (selecting) { selectAgain = true; return; }
+  selecting = ++selectionId;
+  setProgress("Selecting walls and filaments…");
+  worker.postMessage({
+    kind: "select", id: selecting, query: renderer.query, observer: renderer.observer, ...limits(),
+  } satisfies Request);
+}
+
+function showSelection(sel: Selection, file: File) {
+  if (!overview) return;
+  const web: Web = {
+    ...overview,
+    points: sel.points, triangles: sel.triangles, faces: sel.faces, filaments: sel.filaments,
+    meta: { ...overview.meta, walls: sel.walls, measureRanges: { ...overview.meta.measureRanges, ...sel.measureRanges } },
+  };
+  renderer.setWeb(web);
+  showInfo(web, file);
 }
 
 function show(web: Web, file: File, ms: number) {
@@ -241,20 +311,29 @@ function show(web: Web, file: File, ms: number) {
   renderer.orbit.target = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
   renderer.orbit.distance = 1.1 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
   // a large web drawn whole is a fog of thin walls: start with the thick ones, like web_scene
-  $<HTMLInputElement>("min-wall").value = m.walls > 300_000 ? "4" : "0";
+  $<HTMLInputElement>("min-wall").value = m.total.walls > 300_000 ? "4" : "0";
   showObserver();
   readStyle();
+  loadMs = ms;
+  showInfo(web, file);
+}
 
+function showInfo(web: Web, file: File) {
+  const m = web.meta;
+  const [lo, hi] = m.bounds;
+  const dq = m.L && m.N ? m.L / m.N : 1;
+  const of = (n: number, total: number) => (m.partial ? `${fmt(n)} of ${fmt(total)}` : fmt(n));
   const rows: [string, string][] = [
     ["file", `${file.name} (${(file.size / 1e6).toFixed(1)} MB)`],
-    ["walls", `${fmt(m.walls)} (${fmt(web.triangles.count)} triangles)`],
-    ["filaments", fmt(web.filaments.count)],
+    ["walls", `${of(m.walls, m.total.walls)} (${fmt(web.triangles.count)} triangles)`],
+    [m.partial ? "segments" : "filaments", fmt(web.filaments.count)],
     ["nodes", fmt(web.nodes.count)],
     ["box", m.L ? `L = ${m.L} h⁻¹Mpc, N = ${m.N}, Δq = ${dq.toFixed(3)}` : "no L, N in the file"],
     ["time", m.time !== null ? String(+m.time.toFixed(4)) : "–"],
     ["extent", lo.map((v, k) => `${v.toFixed(1)}…${hi[k].toFixed(1)}`).join(", ")],
-    ["loaded in", `${(ms / 1000).toFixed(1)} s`],
   ];
+  if (m.partial) rows.push(["loaded", "all clusters; walls and filaments of the selection only"]);
+  rows.push(["loaded in", `${(loadMs / 1000).toFixed(1)} s`]);
   const info = $("info");
   info.replaceChildren(...rows.flatMap(([k, v]) => {
     const dt = document.createElement("dt"), dd = document.createElement("dd");
@@ -356,6 +435,6 @@ $("copy-view").onclick = async () => {
 };
 
 // hooks for the smoke test
-Object.assign(window, { cosmicWeb: { renderer, load, setMode, applyQuery, ensureCatalogue, readStyle } });
+Object.assign(window, { cosmicWeb: { renderer, load, setMode, applyQuery, ensureCatalogue, readStyle, busy: () => selecting !== 0 } });
 showSkyCentre();
 readStyle();

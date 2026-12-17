@@ -11,6 +11,7 @@ npm install
 npm run dev        # http://localhost:5173
 npm run build      # static site in dist/, deployable anywhere (GitHub Pages, …)
 node scripts/smoke.mjs path/to/web.vtp out/   # headless check + screenshots (needs a build)
+node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loaded by selection
 ```
 
 ## What it does
@@ -19,6 +20,18 @@ node scripts/smoke.mjs path/to/web.vtp out/   # headless check + screenshots (ne
   (`compress = true`), with UInt32 or UInt64 headers: nodes as verts,
   filaments as lines, walls as polygons, and the cell data `type`,
   `measure` (and `velocity`), and the field data `L`, `N`, `time`.
+  The file is read a range at a time (`Blob.slice`), never whole.
+- **Large webs are loaded by selection.** A web whose tables would not fit
+  the GPU's textures or 1.5 GB (the full ALPT web of a 384³ box: 2 GB,
+  37 M walls) opens with its clusters only. Applying a query then streams
+  the walls and filaments from the file and keeps those with a vertex
+  inside the selection (a filament segment with an end inside), which the
+  shaders then cut exactly; a cell that crosses the edge of the selection
+  with no vertex inside it is missed, which only matters for selections
+  about a lattice cell across. On the 2 GB web, `dist < 40` (1.7 M walls)
+  takes about 5 s and a 25° cone about 8 s; a query that selects too much
+  is refused with a message, and the previous selection stays. Queries on
+  the position alone are evaluated once per point.
 - **3D view**: orbit (drag), pan (right/shift-drag), zoom (wheel).
 - **Sky map**: the Hammer projection of Scam's `Camera(observer, observer +
   centre, north)`, centred on any RA/Dec, l/b or SGL/SGB (drag to move, wheel
@@ -76,9 +89,9 @@ TypeScript, Vite and plain WebGL2; the only runtime dependency is `fflate`
 
 | file | role |
 |---|---|
-| `src/vtp.ts` | VTP parser (XML header + appended binary) |
-| `src/build.ts` | fan-triangulates walls, splits polylines, packs texture tables |
-| `src/worker.ts` | runs both off the main thread |
+| `src/vtp.ts` | VTP reader: XML header, then any range of an appended array, raw or zlib |
+| `src/build.ts` | fan-triangulates walls, splits polylines, packs texture tables; streams the selection of a large web |
+| `src/worker.ts` | runs both off the main thread; keeps a large file open for the next selection |
 | `src/shaders.ts` | projections, palettes, OIT; all geometry is fetched by `gl_VertexID` |
 | `src/query.ts` | ADQL subset → GLSL `qSelect(pos, measure, type, dim)`, and the same in JavaScript |
 | `src/catalogues.ts`, `src/labels.ts` | 2MRS and Abell positions, label placement |
