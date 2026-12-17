@@ -48,6 +48,7 @@ export interface Style {
   landmarkColour: Vec3;
   showVoids: boolean;              // the named voids of the thesis atlas
   voidColour: Vec3;
+  voidOutlines: boolean;           // draw their principal ellipses, or only their names
   depthCue: number;                // 0 (off) to 1: desaturate and fade with depth
   wallShading: number;             // 0 (unlit) to 1
 }
@@ -317,7 +318,7 @@ export class Renderer {
 
   /** The ellipses of the voids whose centre is in the selection, rebuilt when that or their colour changes. */
   private voidOverlayList(): Overlay[] {
-    if (!this.voids || !this.style.showVoids) return [];
+    if (!this.voids || !this.style.showVoids || !this.style.voidOutlines) return [];
     const lg = this.localGroup, colour = this.style.voidColour;
     const key = `${this.predicateVersion}|${this.observer.join(",")}|${lg.join(",")}|${colour.join(",")}`;
     if (this.voidOverlays.key !== key) {

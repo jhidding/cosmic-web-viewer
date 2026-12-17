@@ -50,7 +50,7 @@ const style: Style = {
   background: [0.043, 0.051, 0.071],
   showGalaxies: false, showAbell: false, showLandmarks: true, labelAbell: true, labelGalaxies: true, galaxyLabelK: 8,
   redshiftFrame: "local_group", markerScale: 1,
-  catalogueColour: { galaxy: [0.45, 0.8, 1], abell: [0.55, 1, 0.45] }, landmarkColour: [1, 1, 1], showVoids: false, voidColour: [0.8, 0.66, 1], depthCue: 0.6, wallShading: 0.5,
+  catalogueColour: { galaxy: [0.45, 0.8, 1], abell: [0.55, 1, 0.45] }, landmarkColour: [1, 1, 1], showVoids: false, voidColour: [0.8, 0.66, 1], voidOutlines: true, depthCue: 0.6, wallShading: 0.5,
 };
 
 const canvas = $<HTMLCanvasElement>("canvas");
@@ -103,6 +103,7 @@ function readStyle() {
   style.landmarkColour = colour("landmark-colour");
   style.showVoids = $<HTMLInputElement>("show-voids").checked;
   style.voidColour = colour("void-colour");
+  style.voidOutlines = $<HTMLInputElement>("void-outlines").checked;
   style.showGrid = $<HTMLInputElement>("show-grid").checked;
   style.showGalaxies = $<HTMLInputElement>("show-galaxies").checked;
   style.showAbell = $<HTMLInputElement>("show-abell").checked;
