@@ -7,8 +7,7 @@ import { ShaderError } from "./gl";
 import { fromSG, toSG, type Frame, type Vec3 } from "./coords";
 import { loadCatalogue, type CatalogueKind, type RedshiftFrame } from "./catalogues";
 import { loadVoids, loadMinima } from "./voids";
-import { CONE_FRAMES } from "./region";
-import { builderQuery, parseBuilderQuery, resolveBuilder, DEFAULT_BUILDER, KINDS, type Builder, type Shape, type SlabMode, type Frame as ConeFrame, type Axis } from "./builder";
+import { CONE_FRAMES, builderQuery, parseBuilderQuery, resolveBuilder, DEFAULT_BUILDER, KINDS, type Builder, type Shape, type SlabMode, type Frame as ConeFrame, type Axis } from "./builder";
 import { PALETTES, rampCss } from "./palettes";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -304,7 +303,7 @@ function showBuilder(b: Builder, custom: boolean, error: string | null = null) {
   setNum("qb-sr", b.sphere.radius);
   setNum("qb-dmin", b.shell.min); setNum("qb-dmax", b.shell.max);
   $<HTMLSelectElement>("qb-cframe").value = b.cone.frame;
-  setNum("qb-clon", b.cone.lon); setNum("qb-clat", b.cone.lat); setNum("qb-crad", b.cone.radius);
+  setText("qb-cdir", b.cone.towards); setNum("qb-crad", b.cone.radius);
   setNum("qb-cmin", b.cone.min); setNum("qb-cmax", b.cone.max);
   $<HTMLSelectElement>("qb-smode").value = b.slab.mode;
   b.slab.points.forEach((t, k) => setText(`qb-p${k + 1}`, t));
@@ -325,7 +324,7 @@ function readBuilder(): Builder {
     shape: $<HTMLSelectElement>("qb-shape").value as Shape,
     sphere: { ...builder.sphere, centre: $<HTMLInputElement>("qb-sc").value, radius: num("qb-sr") },
     shell: { min: num("qb-dmin"), max: num("qb-dmax") },
-    cone: { frame: $<HTMLSelectElement>("qb-cframe").value as ConeFrame, lon: num("qb-clon"), lat: num("qb-clat"),
+    cone: { ...builder.cone, frame: $<HTMLSelectElement>("qb-cframe").value as ConeFrame, towards: $<HTMLInputElement>("qb-cdir").value,
             radius: num("qb-crad"), min: numOrNull("qb-cmin"), max: numOrNull("qb-cmax") },
     slab: {
       ...builder.slab, mode: $<HTMLSelectElement>("qb-smode").value as SlabMode,
@@ -347,7 +346,7 @@ function syncBuilder() {
 let builderTimer = 0;
 function builderChanged() {
   builder = readBuilder();
-  if ([builder.sphere.radius, builder.shell.min, builder.shell.max, builder.cone.lon, builder.cone.lat, builder.cone.radius,
+  if ([builder.sphere.radius, builder.shell.min, builder.shell.max, builder.cone.radius,
        builder.slab.centre, builder.slab.half].some(v => !Number.isFinite(v))) return;
   const error = resolveBuilder(builder, resolveName);
   showBuilder(builder, false, error);
@@ -356,13 +355,13 @@ function builderChanged() {
   clearTimeout(builderTimer);
   if (!overview) builderTimer = window.setTimeout(applyQuery, 250);   // a large file waits for Apply
 }
-// a new frame for the cone keeps its direction: convert the centre
+// a new frame for the cone keeps its direction: convert the numbers (a name is looked up again)
 $("qb-cframe").addEventListener("change", () => {
-  const to = $<HTMLSelectElement>("qb-cframe").value as ConeFrame;
+  const to = $<HTMLSelectElement>("qb-cframe").value as ConeFrame, el = $<HTMLInputElement>("qb-cdir");
+  if (!/^\s*-?[\d.]+(?:e[-+]?\d+)?\s*[,;\s]\s*-?[\d.]+(?:e[-+]?\d+)?\s*$/i.test(el.value)) return;
   const v = toSG(CONE_FRAMES[builder.cone.frame], builder.cone.lon, builder.cone.lat);
   const [lon, lat] = fromSG(CONE_FRAMES[to], v);
-  setNum("qb-clon", +(((lon % 360) + 360) % 360).toFixed(2));
-  setNum("qb-clat", +lat.toFixed(2));
+  el.value = `${+(((lon % 360) + 360) % 360).toFixed(2)}, ${+lat.toFixed(2)}`;
 });
 for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#builder input, #builder select"))
   if (el.id !== "qb-outline" && el.id !== "region-colour") el.addEventListener(el instanceof HTMLSelectElement || el.type === "checkbox" ? "change" : "input", builderChanged);

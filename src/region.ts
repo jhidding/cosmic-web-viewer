@@ -5,11 +5,9 @@
 // the sky map (space 1) they are directions from the observer, which only the
 // cone and a sphere around a point away from the observer have.
 
-import { type Vec3, type Frame, toSG, cross, unit, norm, dot } from "./coords";
+import { type Vec3, toSG, cross, unit, norm, dot } from "./coords";
 import { LineBuilder, type Lines, type RGBA } from "./overlay";
-import type { Builder, Frame as ConeFrame } from "./builder";
-
-export const CONE_FRAMES: Record<ConeFrame, Frame> = { ICRS: "equatorial", GALACTIC: "galactic", SUPERGALACTIC: "supergalactic" };
+import { type Builder, CONE_FRAMES } from "./builder";
 
 const SEGMENTS = 96;
 const add = (a: Vec3, b: Vec3, s = 1): Vec3 => [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]];

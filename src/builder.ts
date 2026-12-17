@@ -10,7 +10,7 @@
 // line above it ("-- slab through: Virgo; Perseus; Centaurus"), from which the
 // form takes them back, as long as they still give the same numbers.
 
-import { type Vec3, cross, dot, norm } from "./coords";
+import { type Vec3, type Frame as SkyFrame, cross, dot, norm, fromSG } from "./coords";
 
 export type Shape = "all" | "sphere" | "shell" | "cone" | "slab";
 export type Frame = "ICRS" | "GALACTIC" | "SUPERGALACTIC";
@@ -31,7 +31,8 @@ export interface Builder {
   /** The centre as typed, and where it is. */
   sphere: { centre: string; at: Vec3; radius: number };
   shell: { min: number; max: number };
-  cone: { frame: Frame; lon: number; lat: number; radius: number; min: number | null; max: number | null };
+  /** The direction as typed ("lon, lat" in the frame, or a name), and as numbers. */
+  cone: { frame: Frame; towards: string; lon: number; lat: number; radius: number; min: number | null; max: number | null };
   slab: {
     mode: SlabMode; axis: Axis; centre: number; half: number;
     points: [string, string, string]; point: string; normal: string;
@@ -45,7 +46,7 @@ export const DEFAULT_BUILDER: Builder = {
   shape: "all",
   sphere: { centre: "-20, 0, 30", at: [-20, 0, 30], radius: 40 },
   shell: { min: 20, max: 60 },
-  cone: { frame: "ICRS", lon: 54.62, lat: -35.45, radius: 20, min: null, max: 40 },
+  cone: { frame: "ICRS", towards: "54.62, -35.45", lon: 54.62, lat: -35.45, radius: 20, min: null, max: 40 },
   slab: {
     mode: "axis", axis: "sgz", centre: 0, half: 5,
     points: ["Virgo", "Perseus", "Centaurus"], point: "Local Group", normal: "Virgo",
@@ -53,6 +54,9 @@ export const DEFAULT_BUILDER: Builder = {
   },
   kinds: [...KINDS],
 };
+
+/** The sky frame of each ADQL coordinate system. */
+export const CONE_FRAMES: Record<Frame, SkyFrame> = { ICRS: "equatorial", GALACTIC: "galactic", SUPERGALACTIC: "supergalactic" };
 
 /** The columns of a POINT in each frame. */
 export const FRAME_COLUMNS: Record<Frame, [string, string]> = {
@@ -90,6 +94,7 @@ function shapeClause(b: Builder): string {
 
 /** The comment line that keeps the points as typed, if they are not plain numbers. */
 function comment(b: Builder): string {
+  if (b.shape === "cone" && !LONLAT.test(b.cone.towards)) return `-- cone towards: ${b.cone.towards.trim()}`;
   if (b.shape === "sphere" && !numeric(b.sphere.centre)) return `-- sphere around: ${pointText(b.sphere.centre)}`;
   if (b.shape === "slab" && b.slab.mode === "points") return `-- slab through: ${b.slab.points.map(pointText).join("; ")}`;
   if (b.shape === "slab" && b.slab.mode === "normal") return `-- slab at: ${pointText(b.slab.point)}; normal: ${pointText(b.slab.normal)}`;
@@ -119,6 +124,23 @@ export function builderQuery(b: Builder): string {
 
 const NUMBERS = /^\s*(-?[\d.]+(?:e[-+]?\d+)?)\s*[,;\s]\s*(-?[\d.]+(?:e[-+]?\d+)?)\s*[,;\s]\s*(-?[\d.]+(?:e[-+]?\d+)?)\s*$/i;
 const numeric = (text: string) => NUMBERS.test(text);
+const LONLAT = /^\s*(-?[\d.]+(?:e[-+]?\d+)?)\s*[,;\s]\s*(-?[\d.]+(?:e[-+]?\d+)?)\s*$/i;
+
+/** The direction "lon, lat" in `frame`, or that of a named object from the observer; an error message otherwise. */
+export function parseDirection(text: string, frame: Frame, resolve: Resolve): [number, number] | string {
+  if (text.trim() === "") return "a direction is missing";
+  const m = LONLAT.exec(text);
+  if (m) {
+    const lon = +m[1], lat = +m[2];
+    if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lat) > 90) return `not a direction: "${text.trim()}"`;
+    return [lon, lat];
+  }
+  const p = resolve(text.trim());
+  if (!p) return `no object is called "${text.trim()}"`;
+  if (norm(p) === 0) return `"${text.trim()}" is at the observer`;
+  const [lon, lat] = fromSG(CONE_FRAMES[frame], p);
+  return [round(lon), round(lat)];
+}
 const round = (x: number, d = 4) => +x.toFixed(d) || 0;   // no -0
 /** A vector as "x, y, z". */
 export const vecText = (v: Vec3, d = 2) => v.map(x => String(round(x, d))).join(", ");
@@ -159,7 +181,11 @@ function planeAt(p: Vec3, n: Vec3): Plane | string {
  * the slab's plane. Returns an error message, or null when all is well.
  */
 export function resolveBuilder(b: Builder, resolve: Resolve): string | null {
-  if (b.shape === "sphere") {
+  if (b.shape === "cone") {
+    const d = parseDirection(b.cone.towards, b.cone.frame, resolve);
+    if (typeof d === "string") return d;
+    [b.cone.lon, b.cone.lat] = d;
+  } else if (b.shape === "sphere") {
     const p = parsePoint(b.sphere.centre, resolve);
     if (typeof p === "string") return p;
     b.sphere.at = p.map(x => round(x)) as Vec3;
@@ -212,7 +238,7 @@ const SHAPES: [RegExp, (m: RegExpMatchArray, b: Builder) => void][] = [
      if (m[2].toLowerCase() !== FRAME_COLUMNS[frame][0] || m[3].toLowerCase() !== FRAME_COLUMNS[frame][1]) throw new Error("not the builder's columns");
      const min = m[7] ?? m[10], max = m[8] ?? m[9];
      b.shape = "cone";
-     b.cone = { frame, lon: Number(m[4]), lat: Number(m[5]), radius: Number(m[6]),
+     b.cone = { frame, towards: `${Number(m[4])}, ${Number(m[5])}`, lon: Number(m[4]), lat: Number(m[5]), radius: Number(m[6]),
                 min: min === undefined ? null : Number(min), max: max === undefined ? null : Number(max) };
    }],
   [new RegExp(String.raw`^ABS\((sgx|sgy|sgz)(?:\s*([-+])\s*${N})?\) < ${N}`, "i"),
@@ -242,6 +268,12 @@ const same = (a: Plane, b: Plane) => a.normal.every((x, k) => Math.abs(x - b.nor
 /** Take the points of the comment into the form if they still give the numbers of the query. */
 function applyComment(note: string, b: Builder, resolve: Resolve): boolean {
   let m: RegExpExecArray | null;
+  if ((m = /^cone towards: (.+)$/i.exec(note))) {
+    if (b.shape !== "cone") return false;
+    const d = parseDirection(m[1], b.cone.frame, resolve);
+    if (typeof d === "string" || (Math.abs(d[0] - b.cone.lon) < 2e-3 && Math.abs(d[1] - b.cone.lat) < 2e-3)) b.cone.towards = m[1].trim();
+    return true;
+  }
   if ((m = /^sphere around: (.+)$/i.exec(note))) {
     if (b.shape !== "sphere") return false;
     const p = parsePoint(m[1], resolve);
