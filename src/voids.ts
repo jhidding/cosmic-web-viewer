@@ -22,8 +22,24 @@ export async function loadVoids(): Promise<VoidCatalogue> {
   return { description: j.description, voids: j.voids.map(v => ({ name: v.name, centre: v.centre, axes: v.axes })) };
 }
 
+/**
+ * The density minima of the Cosmicflows-3 reconstruction that Tully et al.
+ * (2019) list in and around the Local Void, as points with names (a copy of
+ * StructureFormation.jl's data/tully2019_void_minima.json). Their origin is the
+ * Milky Way; we put it at the Local Group, which makes no difference here.
+ */
+export interface VoidMinimum { name: string; void: string; delta: number; centre: Vec3 }
+export interface MinimaCatalogue { description: string; minima: VoidMinimum[] }
+
+export async function loadMinima(): Promise<MinimaCatalogue> {
+  const url = new URL("catalogues/tully2019_minima.json", document.baseURI);
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`could not load ${url}: HTTP ${r.status}`);
+  return await r.json() as MinimaCatalogue;
+}
+
 /** The position of a void's centre in the box, with the Local Group at `lg`. */
-export const voidPosition = (v: Void, lg: Vec3): Vec3 => [lg[0] + v.centre[0], lg[1] + v.centre[1], lg[2] + v.centre[2]];
+export const voidPosition = (v: { centre: Vec3 }, lg: Vec3): Vec3 => [lg[0] + v.centre[0], lg[1] + v.centre[1], lg[2] + v.centre[2]];
 
 const SEGMENTS = 72;
 

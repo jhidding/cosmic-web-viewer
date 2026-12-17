@@ -12,7 +12,7 @@ import { namedClusters } from "./landmarks";
 import { PALETTES, rampStops } from "./palettes";
 import { Orbit, Sky } from "./camera";
 import { skyGrid, mapOutline, boxLines, type Lines } from "./overlay";
-import { voidLines, voidPosition, type VoidCatalogue } from "./voids";
+import { voidLines, voidPosition, type VoidCatalogue, type MinimaCatalogue } from "./voids";
 
 export interface Style {
   wallColourBy: 0 | 1 | 2;         // density, distance, flat
@@ -48,7 +48,9 @@ export interface Style {
   landmarkColour: Vec3;
   showVoids: boolean;              // the named voids of the thesis atlas
   voidColour: Vec3;
-  voidOutlines: boolean;           // draw their principal ellipses, or only their names
+  voidOutlines: boolean;
+  showMinima: boolean;             // the density minima of Tully et al. (2019)
+  minimaColour: Vec3;           // draw their principal ellipses, or only their names
   depthCue: number;                // 0 (off) to 1: desaturate and fade with depth
   wallShading: number;             // 0 (unlit) to 1
 }
@@ -97,6 +99,7 @@ export class Renderer {
   private textures: WebGLTexture[] = [];
   private overlays: Overlay[] = [];
   private voids: VoidCatalogue | null = null;
+  private minima: MinimaCatalogue | null = null;
   private voidOverlays: { key: string; list: Overlay[] } = { key: "", list: [] };
   private predicateVersion = 0;
   private emptyVao: WebGLVertexArrayObject;
@@ -295,6 +298,12 @@ export class Renderer {
     attrib("aPos", 3, 0); attrib("aOther", 3, 12); attrib("aColour", 4, 24);
     gl.bindVertexArray(null);
     return { lines, vao, buffer };
+  }
+
+  /** Show the density minima of Tully et al. (2019), or hide them with null. */
+  setMinima(cat: MinimaCatalogue | null) {
+    this.minima = cat;
+    this.requestRender();
   }
 
   /** Show the named voids, or hide them with null. */
@@ -557,6 +566,19 @@ export class Renderer {
         // the larger voids first, after the clusters
         const size = Math.cbrt(v.axes.reduce((a, x) => a * Math.hypot(...x), 1));
         out.push({ x: xy[0], y: xy[1], text: v.name, colour, offset: 0, italic: true, centred: true, priority: 500 + size });
+      }
+    }
+    if (s.showMinima && this.minima) {
+      const lg = this.localGroup, colour = labelCss(s.minimaColour);
+      const [lo, hi] = this.web?.meta.bounds ?? [[-Infinity, -Infinity, -Infinity], [Infinity, Infinity, Infinity]];
+      for (const m of this.minima.minima) {
+        const pos = voidPosition(m, lg);
+        if (pos.some((v, k) => v < lo[k] || v > hi[k])) continue;          // beyond the box
+        if (!this.predicate(pos, 0, 0, 3)) continue;
+        const xy = this.project(pos);
+        if (!xy || xy[0] < 0 || xy[0] > cw || xy[1] < 0 || xy[1] > ch) continue;
+        // the deepest first, after the named voids
+        out.push({ x: xy[0], y: xy[1], text: m.name, colour, offset: 4, glyph: "cross", priority: 300 - m.delta });
       }
     }
     return out.sort((a, b) => b.priority - a.priority);

@@ -98,7 +98,11 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   on the sky map, when its centre is in the selection. They were read by eye
   from the labels of the atlas slices, so they are a first estimate; the
   catalogue (`public/catalogues/voids.json`) is a copy of
-  StructureFormation.jl's `data/void_atlas.json`.
+  StructureFormation.jl's `data/void_atlas.json`, which describes how it was
+  made and checked (the chapter "A catalogue of named voids"). As a separate
+  layer, the density minima in and around the Local Void of Tully et al.
+  (2019), points with their names (`tully2019_minima.json`, from
+  `data/tully2019_void_minima.json`).
 - **Export**: PNG, and the view (camera, observer, query, style) as JSON, to
   redo a view at publication quality with Scam.
 - **Saved views**: every setting of the panel, the selection, the observer
@@ -107,7 +111,7 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
 
 The catalogues are in `public/catalogues/` (1.5 MB, loaded when first shown);
 `node scripts/fetch_catalogues.mjs` downloads and converts 2MRS and Abell
-again (the voids are copied from StructureFormation.jl by hand).
+again (the voids and minima are copied from StructureFormation.jl by hand).
 
 ## How it is built
 

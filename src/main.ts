@@ -6,7 +6,7 @@ import { COLUMNS, QueryError } from "./query";
 import { ShaderError } from "./gl";
 import { fromSG, type Frame, type Vec3 } from "./coords";
 import { loadCatalogue, type CatalogueKind, type RedshiftFrame } from "./catalogues";
-import { loadVoids } from "./voids";
+import { loadVoids, loadMinima } from "./voids";
 import { PALETTES, rampCss } from "./palettes";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -50,7 +50,7 @@ const style: Style = {
   background: [0.043, 0.051, 0.071],
   showGalaxies: false, showAbell: false, showLandmarks: true, labelAbell: true, labelGalaxies: true, galaxyLabelK: 8,
   redshiftFrame: "local_group", markerScale: 1,
-  catalogueColour: { galaxy: [0.45, 0.8, 1], abell: [0.55, 1, 0.45] }, landmarkColour: [1, 1, 1], showVoids: false, voidColour: [0.8, 0.66, 1], voidOutlines: true, depthCue: 0.6, wallShading: 0.5,
+  catalogueColour: { galaxy: [0.45, 0.8, 1], abell: [0.55, 1, 0.45] }, landmarkColour: [1, 1, 1], showVoids: false, voidColour: [0.8, 0.66, 1], voidOutlines: true, showMinima: false, minimaColour: [0.5, 0.85, 0.95], depthCue: 0.6, wallShading: 0.5,
 };
 
 const canvas = $<HTMLCanvasElement>("canvas");
@@ -104,6 +104,8 @@ function readStyle() {
   style.showVoids = $<HTMLInputElement>("show-voids").checked;
   style.voidColour = colour("void-colour");
   style.voidOutlines = $<HTMLInputElement>("void-outlines").checked;
+  style.showMinima = $<HTMLInputElement>("show-minima").checked;
+  style.minimaColour = colour("minima-colour");
   style.showGrid = $<HTMLInputElement>("show-grid").checked;
   style.showGalaxies = $<HTMLInputElement>("show-galaxies").checked;
   style.showAbell = $<HTMLInputElement>("show-abell").checked;
@@ -149,6 +151,18 @@ function ensureVoids() {
   );
 }
 $("show-voids").addEventListener("change", e => { if ((e.target as HTMLInputElement).checked) ensureVoids(); });
+
+let minimaLoading: Promise<void> | null = null;
+function ensureMinima() {
+  if (minimaLoading) return;
+  const status = $("minima-status");
+  status.textContent = "loading…";
+  minimaLoading = loadMinima().then(
+    cat => { renderer.setMinima(cat); status.textContent = `${cat.minima.length}`; },
+    err => { status.textContent = String(err.message ?? err); minimaLoading = null; },
+  );
+}
+$("show-minima").addEventListener("change", e => { if ((e.target as HTMLInputElement).checked) ensureMinima(); });
 renderer.labelCanvas = $<HTMLCanvasElement>("labels");
 
 // ------------------------------------------------------------------ view mode, sky centre, observer
@@ -623,6 +637,7 @@ function applyView(v: SavedView) {
   if ($<HTMLInputElement>("show-galaxies").checked) ensureCatalogue("galaxy");
   if ($<HTMLInputElement>("show-abell").checked) ensureCatalogue("abell");
   if ($<HTMLInputElement>("show-voids").checked) ensureVoids();
+  if ($<HTMLInputElement>("show-minima").checked) ensureMinima();
   if ($<HTMLInputElement>("turntable").checked) requestAnimationFrame(turn);
   // the selection: recompiled if it changed, and reloaded from a large file if it or the observer changed
   if ($<HTMLTextAreaElement>("query").value !== renderer.query) applyQuery();

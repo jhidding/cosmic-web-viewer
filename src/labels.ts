@@ -13,13 +13,16 @@ export interface LabelCandidate {
   /** centred on the anchor, as the void names of the atlas, instead of beside it */
   centred?: boolean;
   /** a marker drawn with the label, whether or not the label fits */
-  glyph?: "diamond" | "star";
+  glyph?: "diamond" | "star" | "cross";
 }
 
 function drawGlyph(ctx: CanvasRenderingContext2D, l: LabelCandidate) {
   const r = l.offset, x = l.x, y = l.y;
   ctx.beginPath();
-  if (l.glyph === "diamond") {
+  if (l.glyph === "cross") {
+    const d = r * Math.SQRT1_2;
+    ctx.moveTo(x - d, y - d); ctx.lineTo(x + d, y + d); ctx.moveTo(x - d, y + d); ctx.lineTo(x + d, y - d);
+  } else if (l.glyph === "diamond") {
     ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
   } else {
     for (let k = 0; k < 10; k++) {

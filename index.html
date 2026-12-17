@@ -139,6 +139,8 @@
       <div class="row"><label class="check" title="The named voids of the atlas in Hidding (2018), after Fairall (1998): ellipsoids read by eye from the atlas slices"><input id="show-voids" type="checkbox" /> named voids (thesis atlas)</label>
         <input id="void-colour" class="colour" type="color" value="#cca8ff" title="Colour of the void outlines and names" /> <span id="void-status" class="unit"></span></div>
       <div class="row"><label class="check" title="Each void as its three principal ellipses; otherwise only its name"><input id="void-outlines" type="checkbox" checked /> outline voids</label></div>
+      <div class="row"><label class="check" title="The density minima of the Cosmicflows-3 reconstruction in and around the Local Void (Tully et al. 2019, table 1), named after a constellation and their velocity in 1000 km/s"><input id="show-minima" type="checkbox" /> void minima (Tully et al. 2019)</label>
+        <input id="minima-colour" class="colour" type="color" value="#80d9f2" title="Colour of the void minima and their names" /> <span id="minima-status" class="unit"></span></div>
       <div class="row"><label>redshift frame <select id="redshift-frame">
         <option value="local_group">Local Group</option>
         <option value="heliocentric">heliocentric</option>
@@ -147,7 +149,7 @@
       <div class="row"><label>marker size <input id="marker-scale" type="range" min="0.3" max="3" step="0.05" value="1" /></label></div>
       <p class="muted note">Placed at d = cz/100 h⁻¹Mpc from the observer, so in redshift space. In the selection they are rows of type <code>'galaxy'</code> and <code>'abell'</code>, with cz as their measure.
         2MRS: Huchra et al. (2012). Abell: Abell, Corwin &amp; Olowin (1989), redshifts from HEASARC.
-        The voids are in real space, fixed relative to the Local Group, each drawn as its three principal ellipses (optional); they show when their centre is in the selection (as a row of type <code>'void'</code>).</p>
+        The voids are in real space, fixed relative to the Local Group, each drawn as its three principal ellipses (optional); they show when their centre is in the selection (as a row of type <code>'void'</code>), as do the void minima of Tully et al. (2019), points marked ×.</p>
     </section>
 
     <section>

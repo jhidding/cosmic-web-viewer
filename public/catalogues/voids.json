@@ -1,18 +1,9 @@
 {
- "description": "Named voids of the atlas of the Local Universe (Hidding 2018, appendix A), labelled after Fairall (1998), from the positions of the labels on the 27 supergalactic slices (pp. 348 ff.) of the mean of 25 KIGEN realisations. centre: the mean of the label positions. axes: three semi-axis vectors along SGX, SGY and SGZ, from the span of the labels (plus half the 15 h^-1 Mpc slice spacing along an axis on which the void was sliced), at least 10 h^-1 Mpc. A first estimate by eye, not a fit to the density. atlas_labels: where each label sits, read off the slices. See the chapter 'A catalogue of named voids' of StructureFormation.jl.",
+ "description": "Named voids of the atlas of the Local Universe (Hidding 2018, appendix A), labelled after Fairall (1998), from the positions of the labels on the 27 supergalactic slices (pp. 348 ff.) of the mean of 25 KIGEN realisations. centre: the mean of the label positions. axes: three semi-axis vectors along SGX, SGY and SGZ, from the span of the labels (plus half the 15 h^-1 Mpc slice spacing along an axis on which the void was sliced), at least 10 h^-1 Mpc. A first estimate by eye, not a fit to the density. atlas_labels: where each label sits, read off the slices. A void that the atlas does not label (Eridanus North) has sources instead: the centres given for it in other catalogues, of which its centre is the mean. The void labelled 'And.' on the SGX = -15 slice is left out until its name is checked. See the chapter 'A catalogue of named voids' of StructureFormation.jl.",
  "frame": "supergalactic, relative to the Local Group",
  "units": "h^-1 Mpc",
- "version": 1,
+ "version": 2,
  "voids": [
-  {
-   "name": "Andromeda Void",
-   "centre": [-15.0, -6.0, 0.0],
-   "axes": [[10.0, 0.0, 0.0], [0.0, 10.0, 0.0], [0.0, 0.0, 10.0]],
-   "semi_axes": [10.0, 10.0, 10.0],
-   "atlas_labels": [
-    {"slice": "SGX = -15", "position": [-15.0, -6.0, 0.0]}
-   ]
-  },
   {
    "name": "Aquarius Void",
    "centre": [-3.2, -29.6, 26.8],
@@ -109,6 +100,21 @@
     {"slice": "SGY = -30", "position": [-15.0, -30.0, -16.0]},
     {"slice": "SGY = -15", "position": [-21.0, -15.0, -12.0]},
     {"slice": "SGZ = -15", "position": [-17.0, -19.0, -15.0]}
+   ]
+  },
+  {
+   "name": "Eridanus North Void",
+   "centre": [21.1, -17.5, 1.6],
+   "axes": [[10.0, 0.0, 0.0], [0.0, 10.0, 0.0], [0.0, 0.0, 10.0]],
+   "semi_axes": [10.0, 10.0, 10.0],
+   "atlas_labels": [
+   ],
+   "sources": [
+    {"source": "Fairall (1998): Eridanus", "position": [11.3, -22.2, -0.4]},
+    {"source": "Tully et al. (2019): Andromeda−2.3", "position": [21.0, -7.0, -3.0]},
+    {"source": "Tully et al. (2019): Pisces−3.1", "position": [17.0, -26.0, 2.0]},
+    {"source": "Tully et al. (2019): Pisces−3.4", "position": [26.0, -21.0, 3.0]},
+    {"source": "Malandrino et al. (2026): #75", "position": [30.3, -11.5, 6.5]}
    ]
   },
   {
