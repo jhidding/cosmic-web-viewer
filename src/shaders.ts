@@ -21,6 +21,9 @@ uniform vec2 uViewport;     // pixels
 uniform float uSide;        // sky pass: -1 draws everything, +1 redraws primitives across the back seam
 uniform float uDepthScale;
 uniform float uSkyFar;      // sky map: the distance put at the far end of the depth range
+uniform float uDepthCue;    // strength of the depth cue, 0 (off) to 1
+uniform vec2 uDepthRange;   // distances (from the eye in 3D, the observer on the sky map) over which it acts
+uniform vec3 uBackground;
 
 const float SQRT2 = 1.4142135623730951;
 const float PI = 3.141592653589793;
@@ -58,6 +61,18 @@ vec3 mapDirection(vec2 m) {
   float phi = asin(clamp(z * m.y, -1.0, 1.0));
   return transpose(uSkyRot) * vec3(cos(phi) * sin(l), sin(phi), cos(phi) * cos(l));
 }
+// Depth cueing (aerial perspective): farther things lose their saturation and
+// fade towards the background, linearly over the depth of the selection.
+float depthCueT(float r) {
+  return uDepthCue * clamp((r - uDepthRange.x) / max(uDepthRange.y - uDepthRange.x, 1e-6), 0.0, 1.0);
+}
+vec3 depthCue(vec3 c, float r) {
+  float t = depthCueT(r);
+  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), t);
+  return mix(c, uBackground, 0.55 * t);
+}
+// distance from the eye in 3D, from the observer on the sky map
+float viewDistance(vec3 p) { return distance(p, uMode == 0 ? uCamPos : uObserver); }
 bool outsideMap(vec2 m) { vec2 e = m / vec2(2.0 * SQRT2, SQRT2); return dot(e, e) > 1.0; }
 `;
 
@@ -181,6 +196,7 @@ void main() {
   vec3 d = pos - (uMode == 0 ? uCamPos : uObserver);
   float r = length(d);
   vec4 c = wallColour(vFace.w, dot(vFace.xyz, d / r), distance(pos, uObserver));
+  c.rgb = depthCue(c.rgb, r);
   c.a = clamp(c.a * uWallOpacity, 0.0, 1.0);
   if (c.a < 1e-3) discard;
   writeOIT(c, r);
@@ -213,7 +229,8 @@ void main() {
   float s = (k == 2 || k == 3 || k == 5) ? 1.0 : -1.0;
   vSide = s;
   float x = logScale(a.w, uFilRange.x, uFilRange.y);
-  vHalfWidth = 0.5 * (uFilWidth.x + uFilWidth.y * x);
+  // thinner with distance: a perspective size gradient, part of the depth cue
+  vHalfWidth = 0.5 * (uFilWidth.x + uFilWidth.y * x) * (1.0 - 0.5 * depthCueT(viewDistance(0.5 * (a.xyz + b.xyz))));
   vAlpha = mix(uFilAlpha.x, uFilAlpha.y, x);
   vPos = mix(a.xyz, b.xyz, t);
   vMap = vec2(0.0);
@@ -264,7 +281,8 @@ void main() {
   float edge = clamp((1.0 - abs(vSide)) * (vHalfWidth + 1.0), 0.0, 1.0);
   float a = vAlpha * edge;
   if (a < 1e-3) discard;
-  writeOIT(vec4(uFilColour, a), distance(vPos, uMode == 0 ? uCamPos : uObserver));
+  float r = viewDistance(vPos);
+  writeOIT(vec4(depthCue(uFilColour, r), a), r);
 }
 `;
 
@@ -335,7 +353,7 @@ void main() {
     vec3 n = vec3(q.x, -q.y, sqrt(max(0.0, 1.0 - dot(q, q))));
     colour *= 0.55 + 0.45 * max(0.0, dot(n, normalize(vec3(-0.4, 0.5, 0.75))));
   }
-  oColour = vec4(mix(vec3(0.0), colour, fill), uNodeColour.a * cover);
+  oColour = vec4(depthCue(mix(vec3(0.0), colour, fill), viewDistance(vPos)), uNodeColour.a * cover);
 }
 `;
 
@@ -378,7 +396,7 @@ void main() {
   float cover = clamp(R - r + 0.5, 0.0, 1.0);
   if (uRing == 1) cover *= clamp(r - (R - 1.6) + 0.5, 0.0, 1.0);   // a 1.6 px ring
   if (cover <= 0.0) discard;
-  oColour = vec4(uMarkerColour.rgb, uMarkerColour.a * cover);
+  oColour = vec4(depthCue(uMarkerColour.rgb, viewDistance(vPos)), uMarkerColour.a * cover);
 }
 `;
 

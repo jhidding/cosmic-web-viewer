@@ -38,6 +38,7 @@ export interface Style {
   galaxyLabelK: number;            // label named galaxies brighter than this K_s
   redshiftFrame: RedshiftFrame;
   markerScale: number;
+  depthCue: number;                // 0 (off) to 1: desaturate and fade with depth
 }
 
 /** Marker colours of the catalogues: cool, to stand apart from the red–yellow walls. */
@@ -110,6 +111,53 @@ export class Renderer {
 
   private updatePredicate() {
     this.predicate = compileQueryJs(this.query, this.observer, this.dq);
+    this.updateContent();
+  }
+
+  /** The extent of what the selection shows: a bounding sphere, and distances from the observer. */
+  private content = { centre: [0, 0, 0] as Vec3, radius: 1, near: 0, far: 1 };
+
+  /** Find the extent of the selection from a sample of its walls and filaments (or nodes, if there are none). */
+  private updateContent() {
+    const web = this.web;
+    if (!web) return;
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    let near = Infinity, far = 0, n = 0;
+    const pos = new Float64Array(3), o = this.observer;
+    const visit = (x: number, y: number, z: number, measure: number, type: number, dim: number) => {
+      pos[0] = x; pos[1] = y; pos[2] = z;
+      if (!this.predicate(pos, measure, type, dim)) return;
+      for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[k]); hi[k] = Math.max(hi[k], pos[k]); }
+      const r = Math.hypot(x - o[0], y - o[1], z - o[2]);
+      near = Math.min(near, r); far = Math.max(far, r);
+      n++;
+    };
+    const SAMPLE = 100_000;
+    const f = web.faces.data, nf = web.faces.count;
+    for (let i = 0, step = Math.max(1, Math.floor(nf / SAMPLE)); i < nf; i += step)
+      visit(f[8 * i + 4], f[8 * i + 5], f[8 * i + 6], f[8 * i + 3], f[8 * i + 7], 2);
+    const s = web.filaments.data, ns = web.filaments.count;
+    for (let i = 0, step = Math.max(1, Math.floor(ns / SAMPLE)); i < ns; i += step)
+      visit(0.5 * (s[8 * i] + s[8 * i + 4]), 0.5 * (s[8 * i + 1] + s[8 * i + 5]), 0.5 * (s[8 * i + 2] + s[8 * i + 6]), s[8 * i + 3], s[8 * i + 7], 1);
+    if (n === 0) {
+      const d = web.nodes.data, nn = web.nodes.count;
+      for (let i = 0, step = Math.max(1, Math.floor(nn / SAMPLE)); i < nn; i += step)
+        visit(d[8 * i], d[8 * i + 1], d[8 * i + 2], d[8 * i + 3], d[8 * i + 7], 0);
+    }
+    if (n === 0) { [lo[0], lo[1], lo[2]] = web.meta.bounds[0]; [hi[0], hi[1], hi[2]] = web.meta.bounds[1]; near = 0; far = this.skyFar(); }
+    this.content = {
+      centre: [0, 1, 2].map(k => 0.5 * (lo[k] + hi[k])) as Vec3,
+      radius: Math.max(1e-3, 0.5 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])),
+      near, far: Math.max(far, near + 1e-3),
+    };
+  }
+
+  /** Distances over which the depth cue acts: the selection seen from the eye, or from the observer on the sky map. */
+  private depthRange(): [number, number] {
+    const c = this.content;
+    if (this.mode === 1) return [c.near, c.far];
+    const d = Math.hypot(...this.orbit.eye().map((v, k) => v - c.centre[k]));
+    return [Math.max(0, d - c.radius), d + c.radius];
   }
 
   /** Show a catalogue, or hide it with null. */
@@ -233,6 +281,9 @@ export class Renderer {
       uSgToEq: mat3Uniform(SG_TO.equatorial),
       uSgToGal: mat3Uniform(SG_TO.galactic),
       uDq: dq,
+      uDepthCue: this.web ? s.depthCue : 0,
+      uDepthRange: this.depthRange(),
+      uBackground: s.background,
     };
     const sides = this.mode === 1 ? [-1, 1] : [-1];
 

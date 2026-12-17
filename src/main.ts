@@ -39,7 +39,7 @@ const style: Style = {
   nodeSize: [2, 2.5, 10], nodeWorld: 0.2, nodesOnTop: false, nodeColour: [0.9, 0.1, 0.15, 0.9], showNodes: true, showGrid: true,
   background: [0.043, 0.051, 0.071],
   showGalaxies: false, showAbell: false, labelAbell: true, labelGalaxies: true, galaxyLabelK: 8,
-  redshiftFrame: "local_group", markerScale: 1,
+  redshiftFrame: "local_group", markerScale: 1, depthCue: 0.6,
 };
 
 const canvas = $<HTMLCanvasElement>("canvas");
@@ -87,6 +87,7 @@ function readStyle() {
   style.galaxyLabelK = num("galaxy-label-k");
   style.redshiftFrame = $<HTMLSelectElement>("redshift-frame").value as RedshiftFrame;
   style.markerScale = num("marker-scale");
+  style.depthCue = num("depth-cue");
   $("dist-row").style.opacity = style.wallPalette === 1 ? "1" : "0.45";
   renderer.requestRender();
 }
