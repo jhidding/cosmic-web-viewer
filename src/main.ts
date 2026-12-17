@@ -39,7 +39,7 @@ const style: Style = {
   nodeSize: [2, 2.5, 10], nodeWorld: 0.2, nodesOnTop: false, nodeColour: [0.9, 0.1, 0.15, 0.9], showNodes: true, showGrid: true,
   background: [0.043, 0.051, 0.071],
   showGalaxies: false, showAbell: false, labelAbell: true, labelGalaxies: true, galaxyLabelK: 8,
-  redshiftFrame: "local_group", markerScale: 1, depthCue: 0.6,
+  redshiftFrame: "local_group", markerScale: 1, depthCue: 0.6, wallShading: 0.5,
 };
 
 const canvas = $<HTMLCanvasElement>("canvas");
@@ -88,6 +88,7 @@ function readStyle() {
   style.redshiftFrame = $<HTMLSelectElement>("redshift-frame").value as RedshiftFrame;
   style.markerScale = num("marker-scale");
   style.depthCue = num("depth-cue");
+  style.wallShading = num("wall-shading");
   $("dist-row").style.opacity = style.wallPalette === 1 ? "1" : "0.45";
   renderer.requestRender();
 }
@@ -116,6 +117,7 @@ renderer.labelCanvas = $<HTMLCanvasElement>("labels");
 
 function setMode(mode: 0 | 1) {
   renderer.mode = mode;
+  $("turntable-row").hidden = mode !== 0;
   $("mode-3d").classList.toggle("on", mode === 0);
   $("mode-sky").classList.toggle("on", mode === 1);
   $("sky-controls").hidden = mode !== 1;
@@ -406,6 +408,25 @@ canvas.addEventListener("dblclick", e => {
   renderer.requestRender();
 });
 new ResizeObserver(() => renderer.requestRender()).observe(canvas);
+
+// ------------------------------------------------------------------ turntable
+
+// Motion parallax, the strongest depth cue for dense 3D data: turn the camera
+// about SGZ, one turn a minute, pausing while the view is dragged.
+const TURN_RATE = (2 * Math.PI) / 60;   // rad/s
+let turnLast = 0;
+function turn(now: number) {
+  const on = $<HTMLInputElement>("turntable").checked && renderer.mode === 0;
+  if (!on) { turnLast = 0; return; }
+  if (turnLast && !drag) {
+    renderer.orbit.yaw += TURN_RATE * Math.min(0.25, (now - turnLast) / 1000);
+    renderer.requestRender();
+  }
+  turnLast = now;
+  requestAnimationFrame(turn);
+}
+$("turntable").addEventListener("change", () => requestAnimationFrame(turn));
+$("mode-3d").addEventListener("click", () => requestAnimationFrame(turn));
 
 // ------------------------------------------------------------------ export
 

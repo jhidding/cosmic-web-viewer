@@ -35,7 +35,8 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   takes about 5 s and a 25° cone about 8 s; a query that selects too much
   is refused with a message, and the previous selection stays. Queries on
   the position alone are evaluated once per point.
-- **3D view**: orbit (drag), pan (right/shift-drag), zoom (wheel).
+- **3D view**: orbit (drag), pan (right/shift-drag), zoom (wheel), and a
+  turntable that turns the camera about SGZ once a minute.
 - **Sky map**: the Hammer projection of Scam's `Camera(observer, observer +
   centre, north)`, centred on any RA/Dec, l/b or SGL/SGB (drag to move, wheel
   to zoom, double-click to centre), with the RA/Dec grid, galactic plane and
@@ -46,7 +47,11 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   the same rule with the hue following distance; and, from `web_graphics.md`,
   the classic blue `wall_material` and the thesis `wall_palette` (made for
   print on white: there darker means denser). Red or white filaments with
-  logarithmic width; cluster markers sized by `cbrt(mass)`.
+  logarithmic width; cluster markers sized by `cbrt(mass)`. Walls are lit
+  from the viewer's upper left, on both faces, so their tilt shows.
+- **Depth cue**: farther walls, filaments and clusters lose their saturation
+  and fade towards the background, and filaments thin, over the depth of
+  the selection (from the eye in 3D, from the observer on the sky map).
 - **Transparency** is order independent (weighted blended OIT, McGuire &
   Bavoil 2013), so millions of translucent walls need no sorting. Clusters
   are drawn first as opaque markers into a depth buffer that the walls and

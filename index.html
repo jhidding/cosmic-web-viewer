@@ -54,6 +54,9 @@
         <label title="Farther walls, filaments and clusters lose their colour and fade towards the background, and filaments get thinner, over the depth of the selection">depth cue
           <input id="depth-cue" type="range" min="0" max="1" step="0.05" value="0.6" /></label>
       </div>
+      <div class="row" id="turntable-row">
+        <label class="check" title="Turn the camera slowly about SGZ; motion shows depth better than any shading"><input id="turntable" type="checkbox" /> turntable</label>
+      </div>
     </section>
 
     <section>
@@ -88,6 +91,7 @@
       <div class="row"><label>density <input id="dens-lo" type="number" step="any" value="5" /> – <input id="dens-hi" type="number" step="any" value="10" /> <span class="unit">h⁻¹Mpc</span></label></div>
       <div class="row" id="dist-row"><label>distance <input id="dist-lo" type="number" step="any" value="10" /> – <input id="dist-hi" type="number" step="any" value="60" /> <span class="unit">h⁻¹Mpc</span></label></div>
       <div class="row"><label>opacity <input id="wall-opacity" type="range" min="0" max="2" step="0.01" value="1" /></label></div>
+      <div class="row"><label title="Light from the upper left, so the tilt of a wall shows as its brightness">shading <input id="wall-shading" type="range" min="0" max="1" step="0.05" value="0.5" /></label></div>
       <div class="row"><label title="Walls thinner than this are not drawn (lattice units)">hide below <input id="min-wall" type="number" step="any" min="0" value="0" /> <span class="unit">Δq</span></label></div>
     </section>
 

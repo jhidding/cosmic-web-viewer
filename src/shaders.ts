@@ -95,6 +95,14 @@ uniform int uWallPalette;     // 0: red–yellow, 1: distance, 2: classic blue, 
 uniform vec2 uDensityRange;   // surface density range of the palette (h⁻¹Mpc)
 uniform vec2 uDistanceRange;  // distance range of the distance palette (h⁻¹Mpc)
 uniform float uWallOpacity;
+uniform float uWallShading;   // 0: unlit, 1: fully shaded
+uniform vec3 uLightDir;       // towards the light, world space: from the viewer's upper left
+
+// A wall lit from the upper left, on both faces: its tilt shows as brightness.
+float wallShade(vec3 n) {
+  float k = abs(dot(n, uLightDir));
+  return mix(1.0, 0.35 + 0.9 * k, uWallShading);
+}
 
 vec3 hsv(float h, float s, float v) {
   vec3 k = mod(vec3(5.0, 3.0, 1.0) + h / 60.0, 6.0);
@@ -196,7 +204,7 @@ void main() {
   vec3 d = pos - (uMode == 0 ? uCamPos : uObserver);
   float r = length(d);
   vec4 c = wallColour(vFace.w, dot(vFace.xyz, d / r), distance(pos, uObserver));
-  c.rgb = depthCue(c.rgb, r);
+  c.rgb = depthCue(c.rgb * wallShade(vFace.xyz), r);
   c.a = clamp(c.a * uWallOpacity, 0.0, 1.0);
   if (c.a < 1e-3) discard;
   writeOIT(c, r);

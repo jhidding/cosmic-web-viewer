@@ -5,7 +5,7 @@ import { TEX_WIDTH, type Web } from "./build";
 import { Program, OitTarget, dataTexture } from "./gl";
 import { shaders } from "./shaders";
 import { compileQuery, compileQueryJs, type Predicate } from "./query";
-import { SG_TO, mat3Uniform, apply, type Vec3 } from "./coords";
+import { SG_TO, mat3Uniform, apply, cross, unit, type Vec3 } from "./coords";
 import { catalogueTable, positionOf, czIn, type Catalogue, type CatalogueKind, type RedshiftFrame } from "./catalogues";
 import { drawLabels, type LabelCandidate } from "./labels";
 import { Orbit, Sky } from "./camera";
@@ -39,6 +39,7 @@ export interface Style {
   redshiftFrame: RedshiftFrame;
   markerScale: number;
   depthCue: number;                // 0 (off) to 1: desaturate and fade with depth
+  wallShading: number;             // 0 (unlit) to 1
 }
 
 /** Marker colours of the catalogues: cool, to stand apart from the red–yellow walls. */
@@ -150,6 +151,20 @@ export class Renderer {
       radius: Math.max(1e-3, 0.5 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])),
       near, far: Math.max(far, near + 1e-3),
     };
+  }
+
+  /** Towards the light in world space: up and to the left of the viewer, in front of the walls. */
+  private lightDir(): Vec3 {
+    let r: Vec3, u: Vec3, f: Vec3;
+    if (this.mode === 1) {
+      [r, u, f] = this.sky.basis() as unknown as [Vec3, Vec3, Vec3];
+    } else {
+      const e = this.orbit.eye(), t = this.orbit.target;
+      f = unit([t[0] - e[0], t[1] - e[1], t[2] - e[2]]);
+      r = unit(cross(f, [0, 0, 1]));
+      u = cross(r, f);
+    }
+    return unit([0, 1, 2].map(k => -0.6 * r[k] + 0.6 * u[k] - 0.5 * f[k]) as Vec3);
   }
 
   /** Distances over which the depth cue acts: the selection seen from the eye, or from the observer on the sky map. */
@@ -348,7 +363,7 @@ export class Renderer {
           ...common, uPoints: 0, uTris: 1, uFaces: 2,
           uMinWall: s.minWall * dq,
           uWallPalette: s.wallPalette, uDensityRange: s.densityRange, uDistanceRange: s.distanceRange,
-          uWallOpacity: s.wallOpacity,
+          uWallOpacity: s.wallOpacity, uWallShading: s.wallShading, uLightDir: this.lightDir(),
         }, INTS);
         for (const side of sides) { this.wall.set({ uSide: side }); gl.drawArrays(gl.TRIANGLES, 0, 3 * web.triangles.count); }
       }
