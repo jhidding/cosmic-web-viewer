@@ -4,9 +4,10 @@ import type { Web, Selection } from "./build";
 import type { Request } from "./worker";
 import { COLUMNS, QueryError } from "./query";
 import { ShaderError } from "./gl";
-import { fromSG, type Frame, type Vec3 } from "./coords";
+import { fromSG, toSG, type Frame, type Vec3 } from "./coords";
 import { loadCatalogue, type CatalogueKind, type RedshiftFrame } from "./catalogues";
 import { loadVoids, loadMinima } from "./voids";
+import { builderQuery, parseBuilderQuery, DEFAULT_BUILDER, KINDS, type Builder, type Shape, type Frame as ConeFrame, type Axis } from "./builder";
 import { PALETTES, rampCss } from "./palettes";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -30,7 +31,7 @@ const QUERY_PRESETS: [string, string][] = [
   ["Shell, 20–60 h⁻¹Mpc", "dist BETWEEN 20 AND 60"],
   ["Supergalactic slab, |SGZ| < 5", "ABS(sgz) < 5"],
   ["Perseus–Pisces shell, 40–70 h⁻¹Mpc", "dist BETWEEN 40 AND 70"],
-  ["Catalogues only, within 80 h⁻¹Mpc", "type IN ('galaxy', 'abell') AND dist < 80"],
+  ["Catalogues only, within 80 h⁻¹Mpc", "dist BETWEEN 0 AND 80\n  AND type IN ('galaxy', 'abell')"],
   ["Cone towards Fornax, 20°", "CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 54.62, -35.45, 20)) = 1\n  AND dist < 40"],
   ["Microscopium void, r = 40 h⁻¹Mpc", "POWER(sgx + 20, 2) + POWER(sgy, 2) + POWER(sgz - 30, 2) < POWER(40, 2)"],
   ["Thick walls and everything else", "type <> 'wall' OR qmeasure > 4"],
@@ -121,7 +122,7 @@ function readStyle() {
   renderer.requestRender();
 }
 for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#panel input, #panel select")) {
-  if (el.id.startsWith("sky-") || el.id.startsWith("obs-") || el.id === "file" || el.id === "query-presets" || el.id.includes("view")) continue;
+  if (el.id.startsWith("sky-") || el.id.startsWith("obs-") || el.id.startsWith("qb-") || el.id === "file" || el.id === "query-presets" || el.id.includes("view")) continue;
   el.addEventListener("input", readStyle);
 }
 
@@ -252,8 +253,79 @@ $("query-presets").addEventListener("change", e => {
   if (sel.selectedIndex === 0) return;
   $<HTMLTextAreaElement>("query").value = sel.value;
   sel.selectedIndex = 0;
+  syncBuilder();
   applyQuery();
 });
+
+// ------------------------------------------------------------------ query builder
+//
+// The form writes the query; a query typed by hand is read back into the form
+// when it has the form's shape, and marks the form "custom" otherwise. On a web
+// that is loaded whole, a change applies at once; on a large file, where a
+// selection streams the file for several seconds, it waits for Apply.
+
+let builder: Builder = structuredClone(DEFAULT_BUILDER);
+const numOrNull = (id: string) => { const v = $<HTMLInputElement>(id).value.trim(); return v === "" ? null : Number(v); };
+const setNum = (id: string, v: number | null) => ($<HTMLInputElement>(id).value = v === null ? "" : String(v));
+
+function showBuilder(b: Builder, custom: boolean) {
+  $<HTMLSelectElement>("qb-shape").value = b.shape;
+  b.sphere.centre.forEach((v, k) => setNum(`qb-s${"xyz"[k]}`, v));
+  setNum("qb-sr", b.sphere.radius);
+  setNum("qb-dmin", b.shell.min); setNum("qb-dmax", b.shell.max);
+  $<HTMLSelectElement>("qb-cframe").value = b.cone.frame;
+  setNum("qb-clon", b.cone.lon); setNum("qb-clat", b.cone.lat); setNum("qb-crad", b.cone.radius);
+  setNum("qb-cmin", b.cone.min); setNum("qb-cmax", b.cone.max);
+  $<HTMLSelectElement>("qb-axis").value = b.slab.axis;
+  setNum("qb-scentre", b.slab.centre); setNum("qb-shalf", b.slab.half);
+  for (const k of KINDS) $<HTMLInputElement>(`qb-k-${k}`).checked = b.kinds.includes(k);
+  for (const row of document.querySelectorAll<HTMLElement>("#builder .qb")) row.hidden = row.dataset.shape !== b.shape;
+  $("builder").classList.toggle("custom", custom);
+  $("qb-status").textContent = custom ? "custom query, see below" : "";
+}
+
+function readBuilder(): Builder {
+  return {
+    shape: $<HTMLSelectElement>("qb-shape").value as Shape,
+    sphere: { centre: [num("qb-sx"), num("qb-sy"), num("qb-sz")], radius: num("qb-sr") },
+    shell: { min: num("qb-dmin"), max: num("qb-dmax") },
+    cone: { frame: $<HTMLSelectElement>("qb-cframe").value as ConeFrame, lon: num("qb-clon"), lat: num("qb-clat"),
+            radius: num("qb-crad"), min: numOrNull("qb-cmin"), max: numOrNull("qb-cmax") },
+    slab: { axis: $<HTMLSelectElement>("qb-axis").value as Axis, centre: num("qb-scentre"), half: num("qb-shalf") },
+    kinds: KINDS.filter(k => $<HTMLInputElement>(`qb-k-${k}`).checked),
+  };
+}
+
+/** Read the query box into the form, or mark the form custom. */
+function syncBuilder() {
+  const parsed = parseBuilderQuery($<HTMLTextAreaElement>("query").value, builder);
+  if (parsed) builder = parsed;
+  showBuilder(builder, !parsed);
+}
+
+let builderTimer = 0;
+function builderChanged() {
+  builder = readBuilder();
+  if ([builder.sphere.radius, builder.shell.min, builder.shell.max, builder.cone.lon, builder.cone.lat, builder.cone.radius,
+       builder.slab.centre, builder.slab.half, ...builder.sphere.centre].some(v => !Number.isFinite(v))) return;
+  showBuilder(builder, false);
+  $<HTMLTextAreaElement>("query").value = builderQuery(builder);
+  clearTimeout(builderTimer);
+  if (!overview) builderTimer = window.setTimeout(applyQuery, 250);   // a large file waits for Apply
+}
+// a new frame for the cone keeps its direction: convert the centre
+const CONE_FRAMES: Record<ConeFrame, Frame> = { ICRS: "equatorial", GALACTIC: "galactic", SUPERGALACTIC: "supergalactic" };
+$("qb-cframe").addEventListener("change", () => {
+  const to = $<HTMLSelectElement>("qb-cframe").value as ConeFrame;
+  const v = toSG(CONE_FRAMES[builder.cone.frame], builder.cone.lon, builder.cone.lat);
+  const [lon, lat] = fromSG(CONE_FRAMES[to], v);
+  setNum("qb-clon", +(((lon % 360) + 360) % 360).toFixed(2));
+  setNum("qb-clat", +lat.toFixed(2));
+});
+for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#builder input, #builder select"))
+  el.addEventListener(el instanceof HTMLSelectElement || el.type === "checkbox" ? "change" : "input", builderChanged);
+$("query").addEventListener("input", syncBuilder);
+syncBuilder();
 for (const [name, text] of Object.entries(COLUMNS)) {
   const dt = document.createElement("dt"), dd = document.createElement("dd");
   dt.textContent = name;
@@ -568,7 +640,8 @@ interface SavedView {
 
 /** Controls that are not settings: the file, the menus of examples and views, and those kept outside `controls`. */
 const notSetting = (id: string) =>
-  !id || ["file", "query-presets", "view-name", "saved-views", "view-file"].includes(id) || id.startsWith("obs-") || id.startsWith("sky-");
+  !id || ["file", "query-presets", "view-name", "saved-views", "view-file"].includes(id) || id.startsWith("obs-") || id.startsWith("sky-") ||
+  id.startsWith("qb-");   // the builder is redone from the query
 
 function panelControls() {
   return [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("#panel input, #panel select, #panel textarea")]
@@ -640,6 +713,7 @@ function applyView(v: SavedView) {
   if ($<HTMLInputElement>("show-minima").checked) ensureMinima();
   if ($<HTMLInputElement>("turntable").checked) requestAnimationFrame(turn);
   // the selection: recompiled if it changed, and reloaded from a large file if it or the observer changed
+  syncBuilder();
   if ($<HTMLTextAreaElement>("query").value !== renderer.query) applyQuery();
   else if (moved && overview) requestSelection();
 }

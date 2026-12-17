@@ -69,6 +69,12 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   Lagrangian radius (about the virial radius, at least 3 px), drawn in
   true perspective. "Draw on top of walls"
   restores the marker style of the thesis maps.
+- **Selection builder**: a form for a sphere, a shell or a cone around the
+  observer, or a slab along an SG axis, and which kinds of objects to include.
+  It writes the ADQL below, which stays what is applied, saved and shared; a
+  query of the same form, typed or from the examples, is read back into the
+  form. On a web loaded whole a change applies at once; on a large file it
+  waits for Apply.
 - **Selection in ADQL**, compiled to GLSL and evaluated per pixel, so
   conditions on position cut walls and filaments exactly (`by = :cut`):
 
@@ -125,6 +131,7 @@ TypeScript, Vite and plain WebGL2; the only runtime dependency is `fflate`
 | `src/worker.ts` | runs both off the main thread; keeps a large file open for the next selection |
 | `src/shaders.ts` | projections, palettes, OIT; all geometry is fetched by `gl_VertexID` |
 | `src/query.ts` | ADQL subset → GLSL `qSelect(pos, measure, type, dim)`, and the same in JavaScript |
+| `src/builder.ts` | the selection form: sphere, shell, cone and slab queries, written and read back |
 | `src/catalogues.ts`, `src/labels.ts` | 2MRS and Abell positions, label placement |
 | `src/landmarks.ts`, `src/voids.ts` | named clusters; the named voids of the thesis atlas |
 | `src/renderer.ts` | OIT pass, composite, overlays, nodes |

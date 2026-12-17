@@ -60,7 +60,34 @@
     </section>
 
     <section>
-      <h2>Selection <span class="muted">(ADQL)</span></h2>
+      <h2>Selection</h2>
+      <div class="builder" id="builder">
+        <div class="row"><label>select <select id="qb-shape">
+          <option value="all">everything</option>
+          <option value="sphere">a sphere</option>
+          <option value="shell">a shell around the observer</option>
+          <option value="cone">a cone from the observer</option>
+          <option value="slab">a slab</option>
+        </select></label> <span id="qb-status" class="unit"></span></div>
+        <div class="row qb" data-shape="sphere" title="The centre in supergalactic coordinates relative to the observer, h⁻¹Mpc">
+          <label>centre <input id="qb-sx" type="number" step="1" /> <input id="qb-sy" type="number" step="1" /> <input id="qb-sz" type="number" step="1" /></label></div>
+        <div class="row qb" data-shape="sphere"><label>radius <input id="qb-sr" type="number" step="1" min="0" /></label> <span class="unit">h⁻¹Mpc (SGX, SGY, SGZ from the observer)</span></div>
+        <div class="row qb" data-shape="shell"><label>distance <input id="qb-dmin" type="number" step="1" min="0" /> – <input id="qb-dmax" type="number" step="1" min="0" /></label> <span class="unit">h⁻¹Mpc</span></div>
+        <div class="row qb" data-shape="cone"><label>towards <select id="qb-cframe">
+            <option value="ICRS">RA, Dec</option><option value="GALACTIC">l, b</option><option value="SUPERGALACTIC">SGL, SGB</option>
+          </select> <input id="qb-clon" type="number" step="any" /> <input id="qb-clat" type="number" step="any" /></label> <span class="unit">°</span></div>
+        <div class="row qb" data-shape="cone"><label>opening radius <input id="qb-crad" type="number" step="1" min="0" max="180" /></label> <span class="unit">°</span></div>
+        <div class="row qb" data-shape="cone" title="Leave a field empty for no limit"><label>distance <input id="qb-cmin" type="number" step="1" min="0" placeholder="0" /> – <input id="qb-cmax" type="number" step="1" min="0" placeholder="∞" /></label> <span class="unit">h⁻¹Mpc</span></div>
+        <div class="row qb" data-shape="slab"><label><select id="qb-axis"><option value="sgx">SGX</option><option value="sgy">SGY</option><option value="sgz">SGZ</option></select>
+          = <input id="qb-scentre" type="number" step="1" /> ± <input id="qb-shalf" type="number" step="0.5" min="0" /></label> <span class="unit">h⁻¹Mpc</span></div>
+        <div class="row kinds"><span class="unit">include</span>
+          <label class="check"><input id="qb-k-wall" type="checkbox" checked /> walls</label>
+          <label class="check"><input id="qb-k-filament" type="checkbox" checked /> filaments</label>
+          <label class="check"><input id="qb-k-cluster" type="checkbox" checked /> clusters</label>
+          <label class="check"><input id="qb-k-galaxy" type="checkbox" checked /> galaxies</label>
+          <label class="check"><input id="qb-k-abell" type="checkbox" checked /> Abell</label></div>
+      </div>
+      <div class="row"><span class="unit">as ADQL, to edit by hand, save and share:</span></div>
       <textarea id="query" rows="4" spellcheck="false" placeholder="dist BETWEEN 20 AND 60 AND type = 'wall'"></textarea>
       <div class="row">
         <button id="apply" class="primary">Apply <kbd>Ctrl ⏎</kbd></button>
