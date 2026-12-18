@@ -37,19 +37,28 @@ function drawGlyph(ctx: CanvasRenderingContext2D, l: LabelCandidate, light: bool
     }
     ctx.closePath();
   }
+  if (l.glyph === "circle") {
+    // a grid mark, as light as the grid: the circle drawn as the equator is (one device pixel wide, at half
+    // opacity, in the ink of the background), the letter like the hour labels
+    ctx.lineWidth = 1 / ctx.getTransform().a;
+    ctx.strokeStyle = light ? "rgba(0, 0, 0, 0.5)" : "rgba(255, 255, 255, 0.5)";
+    ctx.stroke();
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = halo(light);
+    ctx.strokeText(l.text, x, y + 0.5);
+    ctx.fillStyle = l.colour;
+    ctx.fillText(l.text, x, y + 0.5);
+    ctx.textAlign = "start";
+    return;
+  }
   ctx.lineWidth = 3.5;
   ctx.strokeStyle = halo(light);
   ctx.stroke();
   ctx.lineWidth = 1.6;
   ctx.strokeStyle = l.colour;
   ctx.stroke();
-  if (l.glyph === "circle") {
-    ctx.font = `${l.bold ? "600 " : ""}11px system-ui, sans-serif`;
-    ctx.textAlign = "center";
-    ctx.fillStyle = l.colour;
-    ctx.fillText(l.text, x, y + 0.5);
-    ctx.textAlign = "start";
-  }
 }
 
 export function drawLabels(canvas: HTMLCanvasElement, labels: LabelCandidate[], light = false, max = 400) {

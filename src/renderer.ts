@@ -756,7 +756,7 @@ export class Renderer {
     const inside = (xy: [number, number] | null): xy is [number, number] => !!xy && xy[0] >= 0 && xy[0] <= cw && xy[1] >= 0 && xy[1] <= ch;
     for (const [dec, text] of [[90, "N"], [-90, "S"]] as const) {
       const xy = at(0, dec);
-      if (inside(xy)) out.push({ x: xy[0], y: xy[1], text, colour, offset: 8, glyph: "circle", bold: true, priority: 3000 });
+      if (inside(xy)) out.push({ x: xy[0], y: xy[1], text, colour, offset: 8, glyph: "circle", priority: 3000 });
     }
     const spec = this.gridSpec();
     if (spec === WHOLE_SKY) {
