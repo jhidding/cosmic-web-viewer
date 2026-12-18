@@ -5,13 +5,13 @@ import { TEX_WIDTH, type Web } from "./build";
 import { Program, OitTarget, dataTexture } from "./gl";
 import { shaders } from "./shaders";
 import { compileQuery, compileQueryJs, type Predicate } from "./query";
-import { SG_TO, mat3Uniform, apply, cross, unit, type Vec3 } from "./coords";
+import { SG_TO, mat3Uniform, apply, cross, unit, dot, toSG, type Vec3 } from "./coords";
 import { catalogueTable, positionOf, czIn, type Catalogue, type CatalogueKind, type RedshiftFrame } from "./catalogues";
-import { drawLabels, type LabelCandidate } from "./labels";
+import { drawLabels, drawScaleBar, type LabelCandidate } from "./labels";
 import { namedClusters } from "./landmarks";
 import { PALETTES, rampStops } from "./palettes";
-import { Orbit, Sky } from "./camera";
-import { skyGrid, mapOutline, boxLines, type Lines } from "./overlay";
+import { Orbit, Sky, Flat } from "./camera";
+import { skyGrid, mapOutline, boxLines, WHOLE_SKY, type GridSpec, type Lines } from "./overlay";
 import { regionLines } from "./region";
 import type { Builder } from "./builder";
 import { voidLines, voidPosition, type VoidCatalogue, type MinimaCatalogue } from "./voids";
@@ -68,6 +68,26 @@ export const CATALOGUE_STYLE: Record<CatalogueKind, { alpha: number; size: [numb
 /** A CSS colour for labels: the marker colour, a little lighter (darker on a light background) so small text stays legible. */
 const labelCss = (c: Vec3, light: boolean) => `rgb(${c.map(x => Math.round(255 * (light ? 0.8 * x : 0.8 * x + 0.2))).join(", ")})`;
 
+/** Grid steps of the zoomed sky map: Dec in degrees, RA in degrees that are whole hours, minutes or seconds. */
+const DEC_STEPS = [30, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02];
+const RA_STEPS = [30, 15, 7.5, 5, 2.5, 1.25, 0.5, 0.25, 0.125, 0.0625, 0.025, 0.0125];
+
+/** RA in hours, minutes and seconds, as fine as the step needs. */
+function raText(ra: number, step: number): string {
+  const s = Math.round((((ra % 360) + 360) % 360) * 240);   // seconds of time
+  const h = Math.floor(s / 3600) % 24, m = Math.floor((s % 3600) / 60), sec = s % 60;
+  if (step >= 15) return `${h}h`;
+  if (step >= 0.25) return `${h}h${String(m).padStart(2, "0")}m`;
+  return `${h}h${String(m).padStart(2, "0")}m${String(sec).padStart(2, "0")}s`;
+}
+
+/** Dec in degrees, signed, with the decimals of the step. */
+function decText(dec: number, step: number): string {
+  const digits = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+  const v = Math.abs(dec) < 1e-9 ? 0 : dec;
+  return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(digits)}°`;
+}
+
 /** Points of the selection the depth cue's range is measured from. */
 const DEPTH_SAMPLE = 20_000;
 
@@ -78,8 +98,10 @@ interface Overlay { lines: Lines; vao: WebGLVertexArrayObject; buffer: WebGLBuff
 
 export class Renderer {
   gl: WebGL2RenderingContext;
-  mode: 0 | 1 = 0;
+  /** 0: 3D, 1: sky map, 2: slab map */
+  mode: 0 | 1 | 2 = 0;
   orbit = new Orbit();
+  flat = new Flat();
   sky = new Sky();
   observer: Vec3 = [0, 0, 0];
   web: Web | null = null;
@@ -202,6 +224,9 @@ export class Renderer {
     let r: Vec3, u: Vec3, f: Vec3;
     if (this.mode === 1) {
       [r, u, f] = this.sky.basis() as unknown as [Vec3, Vec3, Vec3];
+    } else if (this.mode === 2) {
+      const [a, b, n] = this.flat.basis();
+      [r, u, f] = [a, b, [-n[0], -n[1], -n[2]]];
     } else {
       const e = this.orbit.eye(), t = this.orbit.target;
       f = unit([t[0] - e[0], t[1] - e[1], t[2] - e[2]]);
@@ -213,19 +238,23 @@ export class Renderer {
 
   /** Distances over which the depth cue acts: the selection seen from the eye, or from the observer on the sky map. */
   private depthRange(): [number, number] {
-    const from = this.mode === 1 ? this.observer : this.orbit.eye();
-    const key = `${this.mode}|${from.join(",")}`;
+    const from = this.mode === 1 ? this.observer : this.eye();
+    const normal = this.mode === 2 ? this.flat.basis()[2] : null;   // on the slab map: the depth along the normal
+    const key = `${this.mode}|${from.join(",")}|${normal?.join(",")}`;
     if (key === this.depthCache.key) return this.depthCache.range;
-    const p = this.depthPoints, d = this.depthScratch, n = d.length;
+    const p = this.depthPoints, d = this.depthScratch, n = d.length, count = n;
     let range: [number, number];
     if (n === 0) {
       const c = this.content;
-      const r = Math.hypot(...from.map((v, k) => v - c.centre[k]));
+      const r = normal ? dot(normal, [from[0] - c.centre[0], from[1] - c.centre[1], from[2] - c.centre[2]]) : Math.hypot(...from.map((v, k) => v - c.centre[k]));
       range = this.mode === 1 ? [c.near, c.far] : [Math.max(0, r - c.radius), r + c.radius];
     } else {
       // the 1st to 99th percentile of the distances of the selection: from its front to its back,
       // without a few stray cells stretching the range
-      for (let i = 0; i < n; i++) d[i] = Math.hypot(p[3 * i] - from[0], p[3 * i + 1] - from[1], p[3 * i + 2] - from[2]);
+      for (let i = 0; i < count; i++)
+        d[i] = normal
+          ? normal[0] * (from[0] - p[3 * i]) + normal[1] * (from[1] - p[3 * i + 1]) + normal[2] * (from[2] - p[3 * i + 2])
+          : Math.hypot(p[3 * i] - from[0], p[3 * i + 1] - from[1], p[3 * i + 2] - from[2]);
       d.sort();
       const at = (q: number) => d[Math.min(n - 1, Math.max(0, Math.round(q * (n - 1))))];
       range = [at(0.01), Math.max(at(0.99), at(0.01) + 1e-3)];
@@ -281,9 +310,41 @@ export class Renderer {
   private updateOverlays() {
     const light = this.style.light, b = this.web?.meta.bounds;
     this.overlaysLight = light;
-    this.setOverlays([skyGrid(light), mapOutline(light), ...(b ? [boxLines(b[0] as Vec3, b[1] as Vec3, this.observer, light)] : [])]);
+    this.setOverlays([mapOutline(light), ...(b ? [boxLines(b[0] as Vec3, b[1] as Vec3, this.observer, light)] : [])]);
   }
   private overlaysLight = false;
+
+  /**
+   * The RA/Dec grid for the sky map as it is zoomed: every 30° on the whole
+   * sky; zoomed in, steps that give some five lines across the canvas, over
+   * the part of the sky in view (with a margin, so that panning a little does
+   * not rebuild it).
+   */
+  gridSpec(): GridSpec {
+    const cw = this.canvas.clientWidth || 1, ch = this.canvas.clientHeight || 1;
+    const span = (2 / this.sky.scale(cw, ch)) * (180 / Math.PI);   // degrees from bottom to top, near the centre
+    if (this.sky.zoom < 2) return WHOLE_SKY;
+    const [raC, decC] = this.sky.centreIn("equatorial");
+    const decStep = DEC_STEPS.find(x => x <= span / 5) ?? DEC_STEPS[DEC_STEPS.length - 1];
+    const cosDec = Math.max(0.1, Math.cos((decC * Math.PI) / 180));
+    const raStep = RA_STEPS.find(x => x * cosDec <= decStep * 1.5) ?? RA_STEPS[RA_STEPS.length - 1];
+    const R = 0.75 * Math.hypot(span, (span * cw) / ch), q = R / 3;
+    const snap = (x: number) => Math.round(x / q) * q;
+    const dec: [number, number] = [Math.max(-90, snap(decC) - R - q), Math.min(90, snap(decC) + R + q)];
+    const half = (R + q) / Math.max(1e-3, Math.cos((Math.max(Math.abs(dec[0]), Math.abs(dec[1])) * Math.PI) / 180));
+    const whole = dec[0] <= -89.9 || dec[1] >= 89.9 || half >= 180;
+    return { raStep, decStep, dec, ra: whole ? [0, 360] : [snap(raC) - half, snap(raC) + half] };
+  }
+  private gridOverlay: { key: string; list: Overlay[] } = { key: "", list: [] };
+  private gridOverlayList(): Overlay[] {
+    if (this.mode !== 1 || !this.style.showGrid) return [];
+    const spec = this.gridSpec(), key = JSON.stringify([spec, this.style.light]);
+    if (this.gridOverlay.key !== key) {
+      this.gridOverlay.list.forEach(o => this.freeOverlay(o));
+      this.gridOverlay = { key, list: [this.uploadOverlay(skyGrid(this.style.light, spec))] };
+    }
+    return this.gridOverlay.list;
+  }
 
   private setOverlays(list: Lines[]) {
     this.overlays.forEach(o => this.freeOverlay(o));
@@ -407,7 +468,34 @@ export class Renderer {
     const [lo, hi] = this.web.meta.bounds;
     const diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
     if (this.mode === 1) return Math.max(this.style.distanceRange[1], 1e-3) * 1.5 || diag;
+    if (this.mode === 2) return this.flat.depth + 0.5 * diag;
     return this.orbit.distance + 0.5 * diag;
+  }
+
+  /** The eye of the 3D view or of the slab map. */
+  eye(): Vec3 { return this.mode === 2 ? this.flat.eye() : this.orbit.eye(); }
+
+  /**
+   * Fit the slab map to the plane n · X = offset (box coordinates): look along
+   * the normal (towards the viewer), centred where the plane passes the middle
+   * of the box, with all of the box in view.
+   */
+  fitFlat(normal: Vec3, offset: number) {
+    const f = this.flat, n = unit(normal);
+    f.normal = n;
+    const b = this.web?.meta.bounds;
+    const lo = (b?.[0] ?? [-50, -50, -50]) as Vec3, hi = (b?.[1] ?? [50, 50, 50]) as Vec3;
+    const mid: Vec3 = [0, 1, 2].map(k => 0.5 * (lo[k] + hi[k])) as Vec3;
+    // the point of the plane nearest to the middle of the box
+    const t = offset - dot(n, mid);
+    f.centre = [0, 1, 2].map(k => mid[k] + t * n[k]) as Vec3;
+    const diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    f.depth = diag;
+    // the box's extent along the view's up and right, so that all of it is in view
+    const [r, u] = f.basis();
+    const span = (e: Vec3) => [0, 1, 2].reduce((s, k) => s + Math.abs(e[k]) * (hi[k] - lo[k]), 0);
+    const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+    f.height = 1.05 * Math.max(span(u), span(r) / aspect);
   }
 
   /** The largest distance from the observer to a corner of the data. */
@@ -438,10 +526,11 @@ export class Renderer {
     const extent = this.web ? Math.hypot(...this.web.meta.bounds[1].map((v, k) => v - this.web!.meta.bounds[0][k])) : 1;
     const dq = this.dq;
     const common = {
-      uMode: this.mode,
-      uViewProj: this.orbit.viewProj(w / h, extent),
-      uFocal: 1 / Math.tan(this.orbit.fov / 2),
-      uCamPos: this.orbit.eye(),
+      uMode: this.mode === 1 ? 1 : 0,          // the slab map is the 3D pipeline with an orthographic camera
+      uViewProj: this.mode === 2 ? this.flat.viewProj(w / h) : this.orbit.viewProj(w / h, extent),
+      uFocal: this.mode === 2 ? 2 / this.flat.height : 1 / Math.tan(this.orbit.fov / 2),
+      uCamPos: this.eye(),
+      uOrthoDir: this.mode === 2 ? this.flat.basis()[2] : [0, 0, 0],
       uObserver: this.observer,
       uSkyRot: mat3Uniform(this.sky.basis()),
       uSkyView: [0, 0, this.sky.scale(w, h)],
@@ -479,7 +568,7 @@ export class Renderer {
       this.node.use().set({
         ...common, uNodes: 4, uMinNode: 0,
         uNodeSize: [s.nodeSize[0] * dpr, s.nodeSize[1] * dpr, s.nodeSize[2]], uNodeColour: s.nodeColour,
-        uNodeWorld: this.mode === 0 ? s.nodeWorld : 0, uMaxPointSize: this.maxPointSize,
+        uNodeWorld: this.mode !== 1 ? s.nodeWorld : 0, uMaxPointSize: this.maxPointSize,
       }, INTS);
       gl.drawArrays(gl.POINTS, 0, this.web.nodes.count);
     };
@@ -553,7 +642,7 @@ export class Renderer {
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.overlay.use().set(common, INTS);
     const own = [...this.voidOverlayList(), ...this.regionOverlayList()];   // drawn with or without the grid
-    for (const o of [...this.overlays, ...own]) {
+    for (const o of [...this.overlays, ...this.gridOverlayList(), ...own]) {
       const sky = o.lines.space !== 0;
       if (sky !== (this.mode === 1) || (o.lines.space === 1 && !s.showGrid && !own.includes(o))) continue;
       this.overlay.set({ uSpace: o.lines.space }, INTS);
@@ -566,7 +655,13 @@ export class Renderer {
     if (s.nodesOnTop) { drawNodes(); drawCatalogues(); }
     gl.bindVertexArray(null);
     this.lastViewProj = common.uViewProj;
-    if (this.labelCanvas) drawLabels(this.labelCanvas, this.labelCandidates(), this.style.light);
+    if (this.labelCanvas) {
+      drawLabels(this.labelCanvas, this.labelCandidates(), this.style.light);
+      if (this.mode === 2) {
+        const [r, u] = this.flat.basis();
+        drawScaleBar(this.labelCanvas, this.flat.unitsPerPixel(this.canvas.clientHeight), r, u, this.style.light);
+      }
+    }
     this.onFrame(performance.now() - t0);
   }
 
@@ -576,7 +671,7 @@ export class Renderer {
    */
   project(p: ArrayLike<number>): [number, number] | null {
     const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight;
-    if (this.mode === 0) {
+    if (this.mode !== 1) {
       const M = this.lastViewProj;
       const x = M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12];
       const y = M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13];
@@ -615,6 +710,7 @@ export class Renderer {
       }
     }
     if (s.showLandmarks) out.push(...this.landmarkCandidates(cw, ch));
+    if (this.mode === 1 && s.showGrid) out.push(...this.skyLabels(cw, ch));
     if (s.showVoids && this.voids) {
       const lg = this.localGroup, colour = labelCss(s.voidColour, s.light);
       for (const v of this.voids.voids) {
@@ -643,11 +739,68 @@ export class Renderer {
     return out.sort((a, b) => b.priority - a.priority);
   }
 
+  /**
+   * Orientation on the sky map: the celestial poles as a circled N and S, the
+   * hours 0h, 6h, 12h and 18h on the equator, and, zoomed in, the RA of the
+   * meridians where they leave the bottom of the canvas and the Dec of the
+   * parallels where they leave its left side.
+   */
+  private skyLabels(cw: number, ch: number): (LabelCandidate & { priority: number })[] {
+    const out: (LabelCandidate & { priority: number })[] = [];
+    const colour = this.style.light ? "rgb(20, 20, 20)" : "rgb(235, 235, 235)";
+    const o = this.observer;
+    const at = (ra: number, dec: number) => {
+      const d = toSG("equatorial", ra, dec);
+      return this.project([o[0] + d[0], o[1] + d[1], o[2] + d[2]]);
+    };
+    const inside = (xy: [number, number] | null): xy is [number, number] => !!xy && xy[0] >= 0 && xy[0] <= cw && xy[1] >= 0 && xy[1] <= ch;
+    for (const [dec, text] of [[90, "N"], [-90, "S"]] as const) {
+      const xy = at(0, dec);
+      if (inside(xy)) out.push({ x: xy[0], y: xy[1], text, colour, offset: 8, glyph: "circle", bold: true, priority: 3000 });
+    }
+    const spec = this.gridSpec();
+    if (spec === WHOLE_SKY) {
+      for (const h of [0, 6, 12, 18]) {
+        const xy = at(15 * h, 0);
+        if (inside(xy)) out.push({ x: xy[0], y: xy[1] + 10, text: `${h}h`, colour, offset: 0, centred: true, priority: 2900 });
+      }
+      return out;
+    }
+    // where a line, sampled densely, crosses an edge of the canvas; jumps across the back of the map are not crossings
+    const crossing = (points: ([number, number] | null)[], edge: (p: [number, number]) => number) => {
+      for (let i = 0; i + 1 < points.length; i++) {
+        const a = points[i], b = points[i + 1];
+        if (!a || !b || Math.abs(a[0] - b[0]) > cw / 2) continue;
+        const fa = edge(a), fb = edge(b);
+        if ((fa < 0) === (fb < 0)) continue;
+        const t = fa / (fa - fb);
+        return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])] as [number, number];
+      }
+      return null;
+    };
+    const margin = 40;            // clear of the status line
+    const [d0, d1] = spec.dec, [r0, r1] = spec.ra, n = 600;
+    const whole = r1 - r0 >= 360;
+    for (let k = Math.ceil(r0 / spec.raStep - 1e-9); k * spec.raStep <= (whole ? r0 + 359.999 : r1) + 1e-9; k++) {
+      const ra = k * spec.raStep;
+      const pts = Array.from({ length: n + 1 }, (_, i) => at(ra, Math.max(-89.9, Math.min(89.9, d0 + ((d1 - d0) * i) / n))));
+      const xy = crossing(pts, p => p[1] - (ch - margin));
+      if (xy && xy[0] > 20 && xy[0] < cw - 20) out.push({ x: xy[0], y: ch - margin + 8, text: raText(ra, spec.raStep), colour, offset: 0, centred: true, priority: 2800 });
+    }
+    for (let k = Math.ceil(Math.max(d0, -89.9) / spec.decStep - 1e-9); k * spec.decStep <= Math.min(d1, 89.9) + 1e-9; k++) {
+      const dec = k * spec.decStep;
+      const pts = Array.from({ length: n + 1 }, (_, i) => at(r0 + ((r1 - r0) * i) / n, dec));
+      const xy = crossing(pts, p => p[0] - 4);
+      if (xy && xy[1] > 14 && xy[1] < ch - margin - 10) out.push({ x: 4, y: xy[1], text: decText(dec, spec.decStep), colour, offset: 0, priority: 2800 });
+    }
+    return out;
+  }
+
   /** The Local Group (3D only: on the sky map it is the centre of projection) and the named clusters in the selection. */
   private landmarkCandidates(cw: number, ch: number): (LabelCandidate & { priority: number })[] {
     const s = this.style, out: (LabelCandidate & { priority: number })[] = [];
     const colour = `rgb(${s.landmarkColour.map(x => Math.round(255 * x)).join(", ")})`;
-    if (this.mode === 0) {
+    if (this.mode !== 1) {
       const xy = this.project(this.observer);
       if (xy) out.push({ x: xy[0], y: xy[1], text: "Local Group", colour, offset: 8, bold: true, glyph: "star", priority: 2000 });
     }

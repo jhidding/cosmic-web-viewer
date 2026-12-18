@@ -11,10 +11,11 @@ precision highp int;
 precision highp sampler2D;
 precision highp usampler2D;
 
-uniform int uMode;          // 0: perspective, 1: sky map
+uniform int uMode;          // 0: a camera (perspective, or orthographic on the slab map), 1: sky map
 uniform mat4 uViewProj;
 uniform float uFocal;       // 1 / tan(fov / 2) of the perspective camera
 uniform vec3 uCamPos;
+uniform vec3 uOrthoDir;     // slab map: the unit normal towards the viewer; zero for a perspective camera
 uniform vec3 uObserver;
 uniform mat3 uSkyRot;       // world → camera frame (right, up, forward)
 uniform vec3 uSkyView;      // map centre x, y and zoom
@@ -76,7 +77,9 @@ vec3 depthCue(vec3 c, float r) {
   return mix(c, uBackground, (0.4 + 0.25 * light) * t);         // and fade towards the background
 }
 // distance from the eye in 3D, from the observer on the sky map
-float viewDistance(vec3 p) { return distance(p, uMode == 0 ? uCamPos : uObserver); }
+// (along the line of sight on the slab map, where all rays are parallel)
+bool ortho() { return uMode == 0 && dot(uOrthoDir, uOrthoDir) > 0.5; }
+float viewDistance(vec3 p) { return ortho() ? dot(uCamPos - p, uOrthoDir) : distance(p, uMode == 0 ? uCamPos : uObserver); }
 bool outsideMap(vec2 m) { vec2 e = m / vec2(2.0 * SQRT2, SQRT2); return dot(e, e) > 1.0; }
 `;
 
@@ -205,7 +208,9 @@ void main() {
   gl_FragDepth = uMode == 1 ? skyDepth(distance(pos, uObserver)) : gl_FragCoord.z;
   vec3 d = pos - (uMode == 0 ? uCamPos : uObserver);
   float r = length(d);
-  vec4 c = wallColour(vFace.w, dot(vFace.xyz, d / r), distance(pos, uObserver));
+  vec3 v = d / r;
+  if (ortho()) { r = viewDistance(pos); v = -uOrthoDir; }
+  vec4 c = wallColour(vFace.w, dot(vFace.xyz, v), distance(pos, uObserver));
   c.rgb = depthCue(c.rgb * wallShade(vFace.xyz), r);
   c.a = clamp(c.a * uWallOpacity, 0.0, 1.0);
   if (c.a < 1e-3) discard;
@@ -323,7 +328,7 @@ void main() {
       float radius = uNodeWorld * pow(3.0 * max(a.w, 0.0) / (4.0 * PI), 1.0 / 3.0);
       // the projected diameter in pixels: perspective, 1 / (distance along the view axis)
       vSize = max(uNodeSize.x, radius * uFocal / max(gl_Position.w, 1e-6) * uViewport.y);
-      vec4 front = uViewProj * vec4(a.xyz + radius * normalize(uCamPos - a.xyz), 1.0);
+      vec4 front = uViewProj * vec4(a.xyz + radius * (ortho() ? uOrthoDir : normalize(uCamPos - a.xyz)), 1.0);
       vDepth = clamp(0.5 * front.z / front.w + 0.5, 0.0, 1.0);
     } else {
       vDepth = 0.5 * gl_Position.z / gl_Position.w + 0.5;

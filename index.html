@@ -24,46 +24,6 @@
     </section>
 
     <section>
-      <h2>View</h2>
-      <div class="segmented" role="radiogroup">
-        <button id="mode-3d" class="on" data-mode="0">3D</button>
-        <button id="mode-sky" data-mode="1">Sky map</button>
-      </div>
-      <div id="sky-controls" hidden>
-        <div class="row">
-          <label>Centre <select id="sky-frame">
-            <option value="equatorial">RA, Dec</option>
-            <option value="galactic">l, b</option>
-            <option value="supergalactic">SGL, SGB</option>
-          </select></label>
-        </div>
-        <div class="row">
-          <label>lon <input id="sky-lon" type="number" step="any" value="0" /></label>
-          <label>lat <input id="sky-lat" type="number" step="any" value="0" /></label>
-        </div>
-        <div class="row presets" id="sky-presets"></div>
-      </div>
-      <div class="row">
-        <label title="The observer, in box coordinates (h⁻¹Mpc)">Observer
-          <input id="obs-x" type="number" step="any" />
-          <input id="obs-y" type="number" step="any" />
-          <input id="obs-z" type="number" step="any" />
-        </label>
-      </div>
-      <div class="row">
-        <label title="Farther walls, filaments and clusters lose their colour, darken and fade towards the background, and filaments get thinner, over the depth of the selection">depth cue
-          <input id="depth-cue" type="range" min="0" max="1" step="0.05" value="0.6" /></label>
-      </div>
-      <div class="row">
-        <label title="The background of the view, with lines, labels and default colours to match; a light one suits figures for print">background
-          <select id="theme"><option value="dark">dark</option><option value="light">light</option></select></label>
-      </div>
-      <div class="row" id="turntable-row">
-        <label class="check" title="Turn the camera slowly about SGZ; motion shows depth better than any shading"><input id="turntable" type="checkbox" /> turntable</label>
-      </div>
-    </section>
-
-    <section>
       <h2>Selection</h2>
       <div class="builder" id="builder">
         <div class="row"><label>select <select id="qb-shape">
@@ -74,7 +34,7 @@
           <option value="slab">a slab</option>
         </select></label>
           <label class="check" title="Draw the region in the view, also before it is applied"><input id="qb-outline" type="checkbox" checked /> outline</label>
-          <input id="region-colour" class="colour" type="color" value="#ffd95a" title="Colour of the region's outline" />
+          <input id="region-colour" data-style class="colour" type="color" value="#ffd95a" title="Colour of the region's outline" />
           <span id="qb-status" class="unit"></span></div>
         <div class="row qb" data-shape="sphere"><label>centre <input id="qb-sc" class="point" type="text" list="qb-markers" spellcheck="false" placeholder="x, y, z or a name" /></label></div>
         <div class="row qb" data-shape="sphere"><label>radius <input id="qb-sr" type="number" step="1" min="0" /></label> <span class="unit">h⁻¹Mpc</span></div>
@@ -122,6 +82,51 @@
     </section>
 
     <section>
+      <h2>View</h2>
+      <div class="segmented" role="radiogroup">
+        <button id="mode-3d" class="on" data-mode="0">3D</button>
+        <button id="mode-sky" data-mode="1">Sky map</button>
+        <button id="mode-slab" data-mode="2" disabled title="A map of the slab seen face-on, without perspective, with a scale bar; select a slab first">Slab map</button>
+      </div>
+      <div id="slab-controls" class="row" hidden>
+        <button id="slab-flip" title="Look at the slab from its other side (a mirror image)">Other side</button>
+        <button id="slab-fit" title="Fit the map to the box again">Fit</button>
+      </div>
+      <div id="sky-controls" hidden>
+        <div class="row">
+          <label>Centre <select id="sky-frame">
+            <option value="equatorial">RA, Dec</option>
+            <option value="galactic">l, b</option>
+            <option value="supergalactic">SGL, SGB</option>
+          </select></label>
+        </div>
+        <div class="row">
+          <label>lon <input id="sky-lon" type="number" step="any" value="0" /></label>
+          <label>lat <input id="sky-lat" type="number" step="any" value="0" /></label>
+        </div>
+        <div class="row presets" id="sky-presets"></div>
+      </div>
+      <div class="row">
+        <label title="The observer, in box coordinates (h⁻¹Mpc)">Observer
+          <input id="obs-x" type="number" step="any" />
+          <input id="obs-y" type="number" step="any" />
+          <input id="obs-z" type="number" step="any" />
+        </label>
+      </div>
+      <div class="row">
+        <label title="Farther walls, filaments and clusters lose their colour, darken and fade towards the background, and filaments get thinner, over the depth of the selection">depth cue
+          <input id="depth-cue" data-style type="range" min="0" max="1" step="0.05" value="0.6" /></label>
+      </div>
+      <div class="row">
+        <label title="The background of the view, with lines, labels and default colours to match; a light one suits figures for print">background
+          <select id="theme" data-style><option value="dark">dark</option><option value="light">light</option></select></label>
+      </div>
+      <div class="row" id="turntable-row">
+        <label class="check" title="Turn the camera slowly about SGZ; motion shows depth better than any shading"><input id="turntable" type="checkbox" /> turntable</label>
+      </div>
+    </section>
+
+    <section data-style>
       <h2>Walls</h2>
       <div class="row">
         <label class="check"><input id="show-walls" type="checkbox" checked /> show</label>
@@ -144,7 +149,7 @@
       <div class="row"><label title="Walls thinner than this are not drawn (lattice units)">hide below <input id="min-wall" type="number" step="any" min="0" value="3" /> <span class="unit">Δq</span></label></div>
     </section>
 
-    <section>
+    <section data-style>
       <h2>Filaments</h2>
       <div class="row">
         <label class="check"><input id="show-filaments" type="checkbox" checked /> show</label>
@@ -159,7 +164,7 @@
       <div class="row"><label title="Filaments with a smaller cross-section are not drawn">hide below <input id="min-filament" type="number" step="any" min="0" value="5" /> <span class="unit">Δq²</span></label></div>
     </section>
 
-    <section>
+    <section data-style>
       <h2>Clusters</h2>
       <div class="row">
         <label class="check"><input id="show-nodes" type="checkbox" checked /> show</label>
@@ -170,7 +175,7 @@
       <div class="row"><label class="check"><input id="show-grid" type="checkbox" checked /> sky grid and zone of avoidance</label></div>
     </section>
 
-    <section>
+    <section data-style>
       <h2>Catalogues</h2>
       <div class="row"><label class="check" title="A star at the observer (3D), and diamonds for Virgo, Fornax, Centaurus, Hydra, Norma, Pisces, Perseus, Leo, Coma, Hercules and Shapley"><input id="show-landmarks" type="checkbox" checked /> Local Group and named clusters</label>
         <input id="landmark-colour" class="colour" type="color" value="#ffffff" title="Colour of the Local Group and the named clusters" /></div>
@@ -209,6 +214,10 @@
       <div class="row">
         <input id="view-name" type="text" placeholder="name of this view" spellcheck="false" />
         <button id="save-view" title="Save every setting in this panel, the selection, the observer and the camera, in this browser">Save</button>
+      </div>
+      <div class="row">
+        <label class="check" title="Save only the look: the walls, filaments, clusters and catalogues with their colours, ranges and limits, the depth cue and the background; not the data, the selection or the observer. Loading it on another web or selection gives a fair comparison."><input id="view-style-only" type="checkbox" /> style and limits only</label>
+        <label class="check" title="With the style, the view mode and its camera: the 3D orbit, the sky map's centre and zoom, the slab map's extent"><input id="view-camera" type="checkbox" disabled /> with camera</label>
       </div>
       <div class="row">
         <select id="saved-views"></select>

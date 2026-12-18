@@ -41,7 +41,15 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   centre, north)`, centred on any RA/Dec, l/b or SGL/SGB (drag to move, wheel
   to zoom, double-click to centre), with the RA/Dec grid, galactic plane and
   zone of avoidance of the thesis maps. Primitives across the back seam are
-  drawn on both sides of the map.
+  drawn on both sides of the map. The celestial poles are marked with a
+  circled N and S, and the equator at 0h, 6h, 12h and 18h; zoomed in, the
+  grid gets finer and its RA and Dec are labelled along the bottom and left
+  edges of the view.
+- **Slab map**: when the selection is a slab, a map of it face-on, without
+  perspective, with a scale bar and the SG axes as they lie in the map (drag
+  to pan, wheel to zoom about the pointer). Slabs across SGX, SGY and SGZ are
+  seen with the axes of the atlas slices; "Other side" mirrors the map. It
+  follows the slab as it moves, and fits itself again when it turns.
 - **Wall colours**: colour by density, by distance from the observer, or
   flat, in either view, with a choice of palette (optionally reversed): red to
   yellow (the default, made for the dark background), Tol's sunset (the
@@ -129,8 +137,12 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
 - **Export**: PNG, and the view (camera, observer, query, style) as JSON, to
   redo a view at publication quality with Scam.
 - **Saved views**: every setting of the panel, the selection, the observer
-  and both cameras, saved by name in the browser (localStorage), or
+  and the cameras, saved by name in the browser (localStorage), or
   downloaded as a `.json` file and opened again, on another computer too.
+  With "style and limits only", only the look is kept (walls, filaments,
+  clusters and catalogues with their colours, ranges and limits, the depth
+  cue and background), optionally with the camera: loading it on another web
+  or selection keeps those as they are, for a fair comparison.
 
 The catalogues are in `public/catalogues/` (1.5 MB, loaded when first shown);
 `node scripts/fetch_catalogues.mjs` downloads and converts 2MRS and Abell

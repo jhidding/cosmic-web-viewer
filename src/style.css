@@ -61,6 +61,7 @@ button.primary { background: var(--accent); color: #1b1305; border-color: var(--
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; margin-bottom: 4px; }
 .segmented button { border: none; border-radius: 0; background: transparent; padding: 4px 14px; }
 .segmented button.on { background: #2a3040; color: #fff; }
+.segmented button:disabled { opacity: 0.4; cursor: default; }
 .presets button { padding: 2px 8px; font-size: 11px; }
 
 .drop {

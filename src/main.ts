@@ -207,16 +207,68 @@ renderer.labelCanvas = $<HTMLCanvasElement>("labels");
 
 // ------------------------------------------------------------------ view mode, sky centre, observer
 
-function setMode(mode: 0 | 1) {
+function setMode(mode: 0 | 1 | 2) {
+  if (mode === 2 && !slab) mode = 0;
   renderer.mode = mode;
   $("turntable-row").hidden = mode !== 0;
   $("mode-3d").classList.toggle("on", mode === 0);
   $("mode-sky").classList.toggle("on", mode === 1);
+  $("mode-slab").classList.toggle("on", mode === 2);
   $("sky-controls").hidden = mode !== 1;
+  $("slab-controls").hidden = mode !== 2;
+  if (mode === 2) syncFlat();
   readStyle();
 }
 $("mode-3d").onclick = () => setMode(0);
 $("mode-sky").onclick = () => setMode(1);
+$("mode-slab").onclick = () => setMode(2);
+
+// ---- the slab map follows the slab of the selection builder
+//
+// Its plane is the builder's slab, the last one if the selection is no longer
+// a slab. When the plane moves along its normal (a new centre, or a new
+// observer) the map keeps its pan and zoom; a new direction fits it afresh.
+
+/** The slab's plane, n · P = offset with P relative to the observer. Slabs across SGY are seen from -SGY, as in the atlas. */
+let slab: { normal: Vec3; offset: number } | null = null;
+/** The plane in box coordinates the map was last put on, and whether it is seen from the back. */
+let flatOn: { normal: Vec3; offset: number } | null = null;
+let flatFlipped = false;
+
+function builderSlab(b: Builder): { normal: Vec3; offset: number } | null {
+  if (b.shape !== "slab") return null;
+  if (b.slab.mode !== "axis") return { normal: [...b.slab.plane.normal] as Vec3, offset: b.slab.plane.offset };
+  const k = ["sgx", "sgy", "sgz"].indexOf(b.slab.axis), s = k === 1 ? -1 : 1;
+  const normal: Vec3 = [0, 0, 0];
+  normal[k] = s;
+  return { normal, offset: s * b.slab.centre };
+}
+
+/** Put the slab map on the current plane, keeping pan and zoom if only its offset changed. */
+function syncFlat() {
+  $<HTMLButtonElement>("mode-slab").disabled = !slab;
+  if (!slab) return;
+  const n = slab.normal, o = renderer.observer;
+  const offset = slab.offset + n[0] * o[0] + n[1] * o[1] + n[2] * o[2];
+  const f = renderer.flat;
+  if (flatOn && flatOn.normal.every((x, k) => Math.abs(x - n[k]) < 1e-9)) {
+    const shift = offset - flatOn.offset;
+    if (shift !== 0) f.centre = [0, 1, 2].map(k => f.centre[k] + shift * n[k]) as Vec3;
+  } else {
+    if (renderer.mode !== 2) return;     // fitted when the map is shown, to the canvas it is shown on
+    renderer.fitFlat(n, offset);
+    if (flatFlipped) f.normal = [-n[0], -n[1], -n[2]];
+  }
+  flatOn = { normal: [...n] as Vec3, offset };
+  renderer.requestRender();
+}
+$("slab-flip").onclick = () => {
+  const f = renderer.flat;
+  flatFlipped = !flatFlipped;
+  f.normal = [-f.normal[0], -f.normal[1], -f.normal[2]];
+  renderer.requestRender();
+};
+$("slab-fit").onclick = () => { flatOn = null; syncFlat(); };
 
 function showSkyCentre() {
   const frame = $<HTMLSelectElement>("sky-frame").value as Frame;
@@ -255,6 +307,7 @@ const showObserver = () => ["x", "y", "z"].forEach((c, k) => ($<HTMLInputElement
 for (const c of ["x", "y", "z"])
   $(`obs-${c}`).addEventListener("change", () => {
     renderer.setObserver([num("obs-x"), num("obs-y"), num("obs-z")]);
+    syncFlat();
     if (overview) requestSelection();   // the selection is relative to the observer
   });
 
@@ -355,6 +408,8 @@ function showBuilder(b: Builder, custom: boolean, error: string | null = null) {
   $("qb-status").textContent = error ?? (custom ? "custom query, see below" : "");
   $("qb-status").classList.toggle("error", error !== null);
   renderer.setRegion($<HTMLInputElement>("qb-outline").checked && !custom && error === null ? b : null);
+  const plane = !custom && error === null ? builderSlab(b) : null;
+  if (plane) { slab = plane; syncFlat(); }
 }
 
 function readBuilder(): Builder {
@@ -546,6 +601,8 @@ function show(web: Web, file: File, ms: number) {
   const [lo, hi] = m.bounds;
   renderer.setWeb(web);
   renderer.setObserver(renderer.localGroup);   // at L/2 - Δq/2, as in StructureFormation.jl's KIGEN chapters
+  flatOn = null;                                // a new box: fit the slab map afresh
+  syncFlat();
   renderer.orbit.target = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
   renderer.orbit.distance = 1.1 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
   showObserver();
@@ -626,11 +683,15 @@ canvas.addEventListener("pointermove", e => {
       const [ra, dec] = fromSG("equatorial", d), [l, b] = fromSG("galactic", d), [sgl, sgb] = fromSG("supergalactic", d);
       $("cursor").textContent = `RA ${ra.toFixed(2)}°  Dec ${dec.toFixed(2)}°   l ${l.toFixed(2)}°  b ${b.toFixed(2)}°   SGL ${sgl.toFixed(2)}°  SGB ${sgb.toFixed(2)}°`;
     } else $("cursor").textContent = "";
+  } else if (renderer.mode === 2) {
+    const p = renderer.flat.point(e.clientX - r.left, e.clientY - r.top, r.width, r.height), o = renderer.observer;
+    $("cursor").textContent = `SGX ${(p[0] - o[0]).toFixed(1)}  SGY ${(p[1] - o[1]).toFixed(1)}  SGZ ${(p[2] - o[2]).toFixed(1)} h⁻¹Mpc from the observer, in the middle of the slab · drag: pan · wheel: zoom`;
   } else $("cursor").textContent = "drag: rotate · right/shift-drag: pan · wheel: zoom";
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.x = e.clientX; drag.y = e.clientY;
   if (renderer.mode === 1) { renderer.sky.drag(dx, dy, r.width, r.height); showSkyCentre(); }
+  else if (renderer.mode === 2) renderer.flat.pan(dx, dy, r.height);
   else if (drag.button === 2 || drag.shift) renderer.orbit.pan(dx, dy, r.height);
   else renderer.orbit.rotate(dx, dy);
   renderer.requestRender();
@@ -639,7 +700,14 @@ canvas.addEventListener("wheel", e => {
   e.preventDefault();
   const f = Math.exp(e.deltaY * 0.0015);
   if (renderer.mode === 1) renderer.sky.zoom = Math.max(0.5, Math.min(200, renderer.sky.zoom / f));
-  else renderer.orbit.zoom(f);
+  else if (renderer.mode === 2) {
+    // zoom about the pointer: the point under it stays put
+    const r = canvas.getBoundingClientRect(), fl = renderer.flat;
+    const before = fl.point(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+    fl.zoom(f);
+    const after = fl.point(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+    fl.centre = [0, 1, 2].map(k => fl.centre[k] + before[k] - after[k]) as Vec3;
+  } else renderer.orbit.zoom(f);
   renderer.requestRender();
 }, { passive: false });
 canvas.addEventListener("dblclick", e => {
@@ -680,7 +748,7 @@ $("save-png").onclick = () => {
     if (!blob) return;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `${fileName.replace(/\.vtp$/i, "") || "web"}${renderer.mode === 1 ? "_sky" : ""}.png`;
+    a.download = `${fileName.replace(/\.vtp$/i, "") || "web"}${["", "_sky", "_slab"][renderer.mode]}.png`;
     a.click();
     URL.revokeObjectURL(a.href);
   });
@@ -690,10 +758,11 @@ $("copy-view").onclick = async () => {
   const view = {
     file: fileName,
     doi: renderer.web?.meta.doi ?? null,
-    mode: renderer.mode === 1 ? "sky" : "3d",
+    mode: ["3d", "sky", "slab"][renderer.mode],
     observer: renderer.observer,
     orbit: { target: o.target, distance: o.distance, yaw_deg: (o.yaw * 180) / Math.PI, pitch_deg: (o.pitch * 180) / Math.PI, eye: o.eye() },
     sky: { frame: s.frame, lon: s.lon, lat: s.lat, zoom: s.zoom, centre_sg: s.basis()[2] },
+    slab_map: { normal: renderer.flat.normal, centre: renderer.flat.centre, height: renderer.flat.height, right_up: renderer.flat.basis().slice(0, 2) },
     query: renderer.query,
     style,
   };
@@ -712,11 +781,20 @@ interface SavedView {
   app: "cosmic-web-viewer";
   version: 1;
   name: string;
+  /**
+   * A style holds only the controls of the look (`data-style` in the panel),
+   * and the camera if `camera`; loading it leaves the data, the selection and
+   * the observer as they are. A view, the default, holds everything.
+   */
+  kind?: "view" | "style";
+  camera?: boolean;
   saved: string;
-  mode: 0 | 1;
+  mode: 0 | 1 | 2;
   observer: Vec3;
   orbit: { target: Vec3; distance: number; yaw: number; pitch: number };
   sky: { frame: Frame; lon: number; lat: number; zoom: number };
+  /** the slab map: its plane comes with the selection; this is where it looks and from which side */
+  flat?: { centre: Vec3; height: number; flipped: boolean };
   controls: Record<string, string | boolean>;
   /** The data set the view was made of: with a DOI, the view can be reproduced from the published file */
   data?: { file: string; doi: string | null };
@@ -724,7 +802,7 @@ interface SavedView {
 
 /** Controls that are not settings: the file, the menus of examples and views, and those kept outside `controls`. */
 const notSetting = (id: string) =>
-  !id || ["file", "query-presets", "view-name", "saved-views", "view-file"].includes(id) || id.startsWith("obs-") || id.startsWith("sky-") ||
+  !id || ["file", "query-presets", "view-name", "saved-views", "view-file", "view-style-only", "view-camera"].includes(id) || id.startsWith("obs-") || id.startsWith("sky-") ||
   id.startsWith("qb-");   // the builder is redone from the query
 
 function panelControls() {
@@ -732,17 +810,23 @@ function panelControls() {
     .filter(el => !notSetting(el.id));
 }
 
-function captureView(name: string): SavedView {
+/** A control of the look: in a section marked `data-style`, or marked itself. */
+const isStyle = (el: Element) => el.hasAttribute("data-style") || el.closest("section[data-style]") !== null;
+
+function captureView(name: string, kind: "view" | "style" = "view", camera = true): SavedView {
   const o = renderer.orbit, s = renderer.sky;
   const controls: SavedView["controls"] = {};
-  for (const el of panelControls()) controls[el.id] = el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked : el.value;
+  for (const el of panelControls())
+    if (kind === "view" || isStyle(el)) controls[el.id] = el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked : el.value;
+  const style = kind === "style" ? { kind, camera } : {};
   return {
-    app: "cosmic-web-viewer", version: 1, name, saved: new Date().toISOString(),
+    app: "cosmic-web-viewer", version: 1, name, saved: new Date().toISOString(), ...style,
     mode: renderer.mode, observer: [...renderer.observer] as Vec3,
     orbit: { target: [...o.target] as Vec3, distance: o.distance, yaw: o.yaw, pitch: o.pitch },
     sky: { frame: s.frame, lon: s.lon, lat: s.lat, zoom: s.zoom },
+    flat: { centre: [...renderer.flat.centre] as Vec3, height: renderer.flat.height, flipped: flatFlipped },
     controls,
-    data: renderer.web ? { file: fileName, doi: renderer.web.meta.doi } : undefined,
+    data: renderer.web && kind === "view" ? { file: fileName, doi: renderer.web.meta.doi } : undefined,
   };
 }
 
@@ -775,7 +859,41 @@ function migrateControls(c: SavedView["controls"]): SavedView["controls"] {
   return { ...c, "wall-colour-by": by, "wall-palette": palette, "wall-reverse": false };
 }
 
+/** Apply a style: its controls, and its camera if it has one; the data, selection and observer stay. */
+function applyStyle(v: SavedView) {
+  const controls = migrateControls(v.controls);
+  for (const [id, value] of Object.entries(controls)) {
+    const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
+    if (!el || notSetting(id) || !isStyle(el)) continue;
+    if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = !!value;
+    else el.value = String(value);
+  }
+  theme = $<HTMLSelectElement>("theme").value;
+  if (v.camera) {
+    Object.assign(renderer.orbit, { target: [...v.orbit.target], distance: v.orbit.distance, yaw: v.orbit.yaw, pitch: v.orbit.pitch });
+    Object.assign(renderer.sky, v.sky);
+    $<HTMLSelectElement>("sky-frame").value = v.sky.frame;
+    showSkyCentre();
+    if (v.flat && slab) {
+      // the extent and side of the slab map, on the plane of this selection
+      flatFlipped = v.flat.flipped;
+      const f = renderer.flat, n = slab.normal, o = renderer.observer, offset = slab.offset + n[0] * o[0] + n[1] * o[1] + n[2] * o[2];
+      if (!flatOn) renderer.fitFlat(n, offset);
+      const off = n[0] * v.flat.centre[0] + n[1] * v.flat.centre[1] + n[2] * v.flat.centre[2] - offset;
+      Object.assign(f, { centre: v.flat.centre.map((x, k) => x - off * n[k]), height: v.flat.height, normal: flatFlipped ? [-n[0], -n[1], -n[2]] : n });
+      flatOn = { normal: [...n] as Vec3, offset };
+    }
+    setMode(v.mode);
+  }
+  readStyle();
+  if ($<HTMLInputElement>("show-galaxies").checked) ensureCatalogue("galaxy");
+  if ($<HTMLInputElement>("show-abell").checked) ensureCatalogue("abell");
+  if ($<HTMLInputElement>("show-voids").checked) ensureVoids();
+  if ($<HTMLInputElement>("show-minima").checked) ensureMinima();
+}
+
 function applyView(v: SavedView) {
+  if (v.kind === "style") { applyStyle(v); return; }
   v = { ...v, controls: migrateControls(v.controls) };
   setMode(v.mode);
   for (const [id, value] of Object.entries(v.controls)) {
@@ -800,6 +918,15 @@ function applyView(v: SavedView) {
   if ($<HTMLInputElement>("turntable").checked) requestAnimationFrame(turn);
   // the selection: recompiled if it changed, and reloaded from a large file if it or the observer changed
   syncBuilder();
+  // the slab map, on the plane of the view's selection
+  if (v.flat && slab) {
+    const n = slab.normal, o = renderer.observer, offset = slab.offset + n[0] * o[0] + n[1] * o[1] + n[2] * o[2];
+    renderer.fitFlat(n, offset);
+    flatFlipped = v.flat.flipped;
+    Object.assign(renderer.flat, { centre: [...v.flat.centre], height: v.flat.height, normal: flatFlipped ? [-n[0], -n[1], -n[2]] : n });
+    flatOn = { normal: [...n] as Vec3, offset };
+  }
+  if (v.mode === 2) setMode(2);
   if ($<HTMLTextAreaElement>("query").value !== renderer.query) applyQuery();
   else if (moved && overview) requestSelection();
 }
@@ -822,7 +949,7 @@ function listViews(select?: string) {
   sel.replaceChildren(...(views.length ? views : [null]).map(v => {
     const o = document.createElement("option");
     o.value = v?.name ?? "";
-    o.textContent = v ? v.name : "no saved views";
+    o.textContent = v ? (v.kind === "style" ? `${v.name} (style${v.camera ? " and camera" : ""})` : v.name) : "no saved views";
     return o;
   }));
   if (select !== undefined) sel.value = select;
@@ -837,11 +964,18 @@ function viewStatus(text: string, error = false, note: HTMLElement | null = null
   el.hidden = !text;
 }
 
+/** What Save and Download keep: a view, or a style with or without the camera. */
+const saveKind = (): ["view" | "style", boolean] =>
+  $<HTMLInputElement>("view-style-only").checked ? ["style", $<HTMLInputElement>("view-camera").checked] : ["view", true];
+$("view-style-only").addEventListener("change", () => {
+  $<HTMLInputElement>("view-camera").disabled = !$<HTMLInputElement>("view-style-only").checked;
+});
+
 $("save-view").onclick = () => {
   const name = $<HTMLInputElement>("view-name").value.trim() || `view ${new Date().toLocaleString()}`;
   const list = storedViews();
   const i = list.findIndex(v => v.name === name);
-  const view = captureView(name);
+  const view = captureView(name, ...saveKind());
   if (i >= 0) list[i] = view; else list.push(view);
   try {
     storeViews(list);
@@ -867,7 +1001,7 @@ $("delete-view").onclick = () => {
 };
 $("download-view").onclick = () => {
   const name = $<HTMLInputElement>("view-name").value.trim() || "view";
-  const blob = new Blob([JSON.stringify(captureView(name), null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(captureView(name, ...saveKind()), null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `${name.replace(/[^\w.-]+/g, "_")}.json`;

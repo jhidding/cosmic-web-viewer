@@ -1,6 +1,6 @@
-// The two views: an orbiting perspective camera, and a Hammer sky map seen from
-// the observer, centred on a direction with the frame's north up (like
-// `sky_view` in StructureFormation.jl).
+// The views: an orbiting perspective camera; a Hammer sky map seen from the
+// observer, centred on a direction with the frame's north up (like `sky_view`
+// in StructureFormation.jl); and an orthographic map of a slab, face-on.
 
 import { type Vec3, type Frame, type Mat3, cross, unit, dot, toSG, fromSG, transpose, apply } from "./coords";
 
@@ -111,4 +111,58 @@ export class Sky {
   }
 
   centreIn(frame: Frame): [number, number] { return fromSG(frame, toSG(this.frame, this.lon, this.lat)); }
+}
+
+function orthographic(width: number, height: number, near: number, far: number): Mat4 {
+  const nf = 1 / (near - far);
+  return new Float32Array([2 / width, 0, 0, 0, 0, 2 / height, 0, 0, 0, 0, 2 * nf, 0, 0, 0, (far + near) * nf, 1]);
+}
+
+/**
+ * The slab map: an orthographic view along the normal of a slab, as a map of
+ * the plane, without perspective, so that lengths can be read off a scale
+ * bar. `normal` points towards the viewer; the plane's SGZ (or, for a plane
+ * across SGZ, its SGY) is up, as in the atlas slices.
+ */
+export class Flat {
+  normal: Vec3 = [0, 0, 1];
+  centre: Vec3 = [0, 0, 0];   // the world point in the middle of the view
+  height = 100;               // world units from the bottom to the top of the view
+  depth = 200;                // the eye is this far in front of the centre, and sees twice as deep
+
+  /** Rows right, up and towards the viewer. */
+  basis(): Mat3 {
+    const n = unit(this.normal);
+    const ref: Vec3 = Math.abs(n[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1];
+    const up = unit([0, 1, 2].map(k => ref[k] - dot(ref, n) * n[k]) as Vec3);
+    return [cross(up, n), up, n];
+  }
+
+  eye(): Vec3 {
+    const n = unit(this.normal);
+    return [0, 1, 2].map(k => this.centre[k] + this.depth * n[k]) as Vec3;
+  }
+
+  viewProj(aspect: number): Mat4 {
+    const [, up] = this.basis();
+    return multiply(orthographic(this.height * aspect, this.height, 0, 2 * this.depth), lookAt(this.eye(), this.centre, up));
+  }
+
+  /** World units per CSS pixel on a canvas `h` pixels high. */
+  unitsPerPixel(h: number) { return this.height / h; }
+
+  /** Move the view by a drag of (dx, dy) pixels: the map follows the pointer. */
+  pan(dx: number, dy: number, h: number) {
+    const s = this.unitsPerPixel(h), [r, u] = this.basis();
+    for (let k = 0; k < 3; k++) this.centre[k] += s * (-dx * r[k] + dy * u[k]);
+  }
+
+  zoom(factor: number) { this.height *= factor; }
+
+  /** The world point on the plane through the centre at canvas pixel (px, py). */
+  point(px: number, py: number, width: number, height: number): Vec3 {
+    const s = this.unitsPerPixel(height), [r, u] = this.basis();
+    const x = (px - width / 2) * s, y = (height / 2 - py) * s;
+    return [0, 1, 2].map(k => this.centre[k] + x * r[k] + y * u[k]) as Vec3;
+  }
 }

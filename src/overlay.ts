@@ -31,14 +31,35 @@ const steps = (a: number, b: number, d: number) => {
 /** Black lines on a light background, white ones on a dark one. */
 const ink = (light: boolean, alpha: number): RGBA => (light ? [0, 0, 0, alpha] : [1, 1, 1, alpha]);
 
-/** The RA/Dec grid every 30°/30°, the galactic plane and the zone of avoidance. */
-export function skyGrid(light = false): Lines {
+/**
+ * The RA/Dec lines to draw: every `raStep` and `decStep` degrees, over the
+ * window `ra` × `dec` (degrees; ra may run past 360). The whole sky every 30°
+ * by default; a zoomed map gets a finer grid over the part in view.
+ */
+export interface GridSpec { raStep: number; decStep: number; ra: [number, number]; dec: [number, number] }
+export const WHOLE_SKY: GridSpec = { raStep: 30, decStep: 30, ra: [0, 360], dec: [-90, 90] };
+
+/** The multiples of `step` in [a, b], without the rounding drift of repeated addition. */
+const multiples = (a: number, b: number, step: number) => {
+  const out: number[] = [];
+  for (let k = Math.ceil(a / step - 1e-9); k * step <= b + 1e-9; k++) out.push(k * step);
+  return out;
+};
+/** n + 1 points evenly from a to b. */
+const evenly = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
+
+/** The RA/Dec grid, the galactic plane and the zone of avoidance. */
+export function skyGrid(light = false, spec: GridSpec = WHOLE_SKY): Lines {
   const g = new LineBuilder();
   const grid = ink(light, 0.3);
   const zoa: [number, number, number] = light ? [0.85, 0.4, 0] : [1, 0.6, 0.2];
-  for (const ra of steps(0, 330, 30)) g.polyline(steps(-89, 89, 0.5).map(d => toSG("equatorial", ra, d)), grid);
-  for (const dec of [-60, -30, 0, 30, 60])
-    g.polyline(steps(0, 360, 0.5).map(a => toSG("equatorial", a, dec)), dec === 0 ? ink(light, 0.5) : grid);
+  const [r0, r1] = spec.ra, [d0, d1] = spec.dec;
+  const n = 360;                                   // points along each line
+  const whole = r1 - r0 >= 360;
+  for (const ra of multiples(r0, whole ? r0 + 359.999 : r1, spec.raStep))
+    g.polyline(evenly(Math.max(d0, -89.9), Math.min(d1, 89.9), n).map(d => toSG("equatorial", ra, d)), grid);
+  for (const dec of multiples(Math.max(d0, -89.9), Math.min(d1, 89.9), spec.decStep))
+    g.polyline(evenly(r0, r1, n).map(a => toSG("equatorial", a, dec)), Math.abs(dec) < 1e-9 ? ink(light, 0.5) : grid);
   // the zone of avoidance, |b| < 5° (8° near the galactic centre), as in the thesis maps
   const zoaWidth = (l: number) => (l >= 30 && l <= 330 ? 5 : 8);
   for (const s of [-1, 1]) {
