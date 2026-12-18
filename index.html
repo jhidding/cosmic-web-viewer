@@ -88,9 +88,23 @@
         <button id="mode-sky" data-mode="1">Sky map</button>
         <button id="mode-slab" data-mode="2" disabled title="A map of the slab seen face-on, without perspective, with a scale bar; select a slab first">Slab map</button>
       </div>
-      <div id="slab-controls" class="row" hidden>
-        <button id="slab-flip" title="Look at the slab from its other side (a mirror image)">Other side</button>
-        <button id="slab-fit" title="Fit the map to the box again">Fit</button>
+      <div id="slab-controls" hidden>
+        <div class="row">
+          <button id="slab-flip" title="Look at the slab from its other side (a mirror image)">Other side</button>
+          <button id="slab-fit" title="Fit the map (and its frame) to the box again">Fit</button>
+        </div>
+        <div class="row" title="Turn the map about its centre, anticlockwise; or right/shift-drag around the centre. At a multiple of 90° a slab across an axis has SG axes along the frame.">
+          <label>rotate <input id="slab-roll" type="number" step="90" value="0" /></label> <span class="unit">°</span>
+        </div>
+        <div class="row">
+          <label class="check" title="A frame around the map, which clips it; across an axis, and turned by a multiple of 90°, with the SG axes labelled"><input id="slab-frame" type="checkbox" /> frame</label>
+        </div>
+        <div id="slab-limits" hidden>
+          <div class="row" title="The frame's limits along the map's horizontal: SG coordinates relative to the observer when the horizontal is an SG axis, else distances along it">
+            <label><span id="slab-u-name">across</span> <input id="slab-u0" type="number" step="any" /> – <input id="slab-u1" type="number" step="any" /></label> <span class="unit">h⁻¹Mpc</span></div>
+          <div class="row" title="The frame's limits along the map's vertical">
+            <label><span id="slab-v-name">up</span> <input id="slab-v0" type="number" step="any" /> – <input id="slab-v1" type="number" step="any" /></label> <span class="unit">h⁻¹Mpc</span></div>
+        </div>
       </div>
       <div id="sky-controls" hidden>
         <div class="row">
@@ -208,8 +222,11 @@
     <section>
       <h2>Export</h2>
       <div class="row">
-        <button id="save-png">Save PNG</button>
+        <button id="save-png" title="The view as a PNG; on the sky map the map alone, on the slab map its frame (or the data)">Save PNG</button>
         <button id="copy-view" title="Camera, observer, selection and style as JSON, to reproduce in Julia">Copy view JSON</button>
+      </div>
+      <div class="row">
+        <label class="check" title="With the labels, the sky map's grid labels and the slab map's frame, axes and legend, on the background; without, the web alone on a transparent background"><input id="export-decorations" type="checkbox" /> labels and decorations</label>
       </div>
     </section>
 

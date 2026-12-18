@@ -7,7 +7,7 @@ import { shaders } from "./shaders";
 import { compileQuery, compileQueryJs, type Predicate } from "./query";
 import { SG_TO, mat3Uniform, apply, cross, unit, dot, toSG, type Vec3 } from "./coords";
 import { catalogueTable, positionOf, czIn, type Catalogue, type CatalogueKind, type RedshiftFrame } from "./catalogues";
-import { drawLabels, drawScaleBar, type LabelCandidate } from "./labels";
+import { drawLabels, drawScaleBar, drawFrame, legendLayout, type LabelCandidate } from "./labels";
 import { namedClusters } from "./landmarks";
 import { PALETTES, rampStops } from "./palettes";
 import { Orbit, Sky, Flat } from "./camera";
@@ -472,6 +472,62 @@ export class Renderer {
     return this.orbit.distance + 0.5 * diag;
   }
 
+  /**
+   * The part of the canvas an export keeps, in CSS pixels: on the sky map the
+   * map's ellipse, on the slab map its frame (with the axes' labels if
+   * `decorations`) or, without a frame, the data; in 3D all of it.
+   */
+  exportRect(decorations: boolean): { x0: number; y0: number; x1: number; y1: number } {
+    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight;
+    const clamp = (r: { x0: number; y0: number; x1: number; y1: number }) => {
+      const out = { x0: Math.max(0, Math.floor(r.x0)), y0: Math.max(0, Math.floor(r.y0)), x1: Math.min(cw, Math.ceil(r.x1)), y1: Math.min(ch, Math.ceil(r.y1)) };
+      return out.x1 > out.x0 && out.y1 > out.y0 ? out : { x0: 0, y0: 0, x1: cw, y1: ch };
+    };
+    if (this.mode === 1) {
+      // the Hammer map spans 2√2 by √2 map units each side of its centre
+      const k = Math.SQRT2 * this.sky.scale(cw, ch) * ch;
+      return clamp({ x0: cw / 2 - k - 2, x1: cw / 2 + k + 2, y0: ch / 2 - k / 2 - 2, y1: ch / 2 + k / 2 + 2 });
+    }
+    if (this.mode === 2) {
+      const r = this.flatRect;
+      if (r) {
+        // the frame's line, and with the decorations the ticks' values and the axes' names outside it
+        const axes = decorations && this.flatAxes();
+        return clamp(axes ? { x0: r.x0 - 64, y0: r.y0 - 8, x1: r.x1 + 16, y1: r.y1 + 40 } : { x0: r.x0, y0: r.y0, x1: r.x1 + 1, y1: r.y1 + 1 });
+      }
+      const b = this.web?.meta.bounds;
+      if (b) {
+        const xs: number[] = [], ys: number[] = [];
+        for (let i = 0; i < 8; i++) {
+          const p = this.project([i & 1 ? b[1][0] : b[0][0], i & 2 ? b[1][1] : b[0][1], i & 4 ? b[1][2] : b[0][2]]);
+          if (p) { xs.push(p[0]); ys.push(p[1]); }
+        }
+        if (xs.length) return clamp({ x0: Math.min(...xs) - 4, y0: Math.min(...ys) - 4, x1: Math.max(...xs) + 4, y1: Math.max(...ys) + 4 });
+      }
+    }
+    return { x0: 0, y0: 0, x1: cw, y1: ch };
+  }
+
+  /** A background to draw on instead of the style's, for an export with a transparent background. */
+  backgroundOverride: Vec3 | null = null;
+
+  /** The slab map's frame in CSS pixels, as laid out in the last frame drawn; null without one. */
+  flatRect: { x0: number; y0: number; x1: number; y1: number } | null = null;
+
+  /**
+   * The SG axes along the slab map's right and up, with their signs, when the
+   * map lies across an axis and is turned by a multiple of 90°; null otherwise.
+   */
+  flatAxes(): [{ axis: number; sign: number }, { axis: number; sign: number }] | null {
+    const [r, u] = this.flat.basis();
+    const along = (v: Vec3) => {
+      const k = [0, 1, 2].find(k => Math.abs(v[k]) > 1 - 1e-6);
+      return k === undefined ? null : { axis: k, sign: Math.sign(v[k]) };
+    };
+    const a = along(r), b = along(u);
+    return a && b ? [a, b] : null;
+  }
+
   /** The eye of the 3D view or of the slab map. */
   eye(): Vec3 { return this.mode === 2 ? this.flat.eye() : this.orbit.eye(); }
 
@@ -522,6 +578,11 @@ export class Renderer {
     const w = Math.max(1, Math.round(this.canvas.clientWidth * dpr)), h = Math.max(1, Math.round(this.canvas.clientHeight * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     this.oit.resize(w, h);
+    // the background: the style's, or, when an export separates the background, black or white;
+    // everything drawn is then linear in it (the depth cue takes its strength from the style's)
+    const bg = this.backgroundOverride ?? s.background;
+    // the slab map's frame sets its view, before the view is used
+    this.flatRect = this.mode === 2 ? this.flat.layout(this.canvas.clientWidth, this.canvas.clientHeight, this.observer) : null;
 
     const extent = this.web ? Math.hypot(...this.web.meta.bounds[1].map((v, k) => v - this.web!.meta.bounds[0][k])) : 1;
     const dq = this.dq;
@@ -544,7 +605,8 @@ export class Renderer {
       uDq: dq,
       uDepthCue: this.web ? s.depthCue : 0,
       uDepthRange: this.depthRange(),
-      uBackground: s.background,
+      uBackground: bg,
+      uBackgroundLight: s.background[0] * 0.2126 + s.background[1] * 0.7152 + s.background[2] * 0.0722,
     };
     const sides = this.mode === 1 ? [-1, 1] : [-1];
 
@@ -553,7 +615,7 @@ export class Renderer {
 
     // ---- opaque pass: background and clusters, writing depth
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.oit.opaqueFbo);
-    gl.clearColor(s.background[0], s.background[1], s.background[2], 1);
+    gl.clearColor(bg[0], bg[1], bg[2], 1);
     gl.clearDepth(1);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -625,8 +687,15 @@ export class Renderer {
       }
     }
 
-    // ---- composite the transparent layer over the opaque one
+    // ---- composite the transparent layer over the opaque one, clipped to the slab map's frame
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const rect = this.flatRect;
+    if (rect) {
+      gl.clearColor(bg[0], bg[1], bg[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(Math.round(rect.x0 * dpr), Math.round(h - rect.y1 * dpr), Math.round((rect.x1 - rect.x0) * dpr), Math.round((rect.y1 - rect.y0) * dpr));
+    }
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
@@ -642,7 +711,9 @@ export class Renderer {
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.overlay.use().set(common, INTS);
     const own = [...this.voidOverlayList(), ...this.regionOverlayList()];   // drawn with or without the grid
-    for (const o of [...this.overlays, ...this.gridOverlayList(), ...own]) {
+    // the slab map shows neither the box of the data nor the selection's outline, which there is only the box's section
+    const lines = this.mode === 2 ? this.voidOverlayList() : [...this.overlays, ...this.gridOverlayList(), ...own];
+    for (const o of lines) {
       const sky = o.lines.space !== 0;
       if (sky !== (this.mode === 1) || (o.lines.space === 1 && !s.showGrid && !own.includes(o))) continue;
       this.overlay.set({ uSpace: o.lines.space }, INTS);
@@ -654,12 +725,21 @@ export class Renderer {
     }
     if (s.nodesOnTop) { drawNodes(); drawCatalogues(); }
     gl.bindVertexArray(null);
+    gl.disable(gl.SCISSOR_TEST);
     this.lastViewProj = common.uViewProj;
     if (this.labelCanvas) {
-      drawLabels(this.labelCanvas, this.labelCandidates(), this.style.light);
-      if (this.mode === 2) {
-        const [r, u] = this.flat.basis();
-        drawScaleBar(this.labelCanvas, this.flat.unitsPerPixel(this.canvas.clientHeight), r, u, this.style.light);
+      const labels = this.labelCandidates();
+      if (this.mode !== 2) drawLabels(this.labelCanvas, labels, this.style.light);
+      else {
+        // the slab map: a scale bar and compass in the bottom left corner, inside the frame if there is one,
+        // unless the frame's axes give the scale; the labels keep clear of them, and inside the frame
+        const [r, u] = this.flat.basis(), axes = this.flatAxes();
+        const ch = this.canvas.clientHeight;
+        const legend = rect && axes ? null
+          : legendLayout(this.flat.unitsPerPixel(ch), rect ? rect.x0 + 6 : 12, rect ? rect.y1 - 6 : ch - 26);
+        drawLabels(this.labelCanvas, labels, this.style.light, 400, rect, legend ? [legend.box] : []);
+        if (rect && this.flat.frame) drawFrame(this.labelCanvas, rect, this.flat.frame, axes, this.style.light);
+        if (legend) drawScaleBar(this.labelCanvas, legend, r, u, this.style.light);
       }
     }
     this.onFrame(performance.now() - t0);

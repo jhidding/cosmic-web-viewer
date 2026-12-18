@@ -26,6 +26,7 @@ uniform float uSkyFar;      // sky map: the distance put at the far end of the d
 uniform float uDepthCue;    // strength of the depth cue, 0 (off) to 1
 uniform vec2 uDepthRange;   // distances (from the eye in 3D, the observer on the sky map) over which it acts
 uniform vec3 uBackground;
+uniform float uBackgroundLight;   // how light the theme's background is: sets how the depth cue darkens and fades
 
 const float SQRT2 = 1.4142135623730951;
 const float PI = 3.141592653589793;
@@ -72,7 +73,7 @@ float depthCueT(float r) {
 vec3 depthCue(vec3 c, float r) {
   float t = depthCueT(r);
   c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), t);   // desaturate
-  float light = dot(uBackground, vec3(0.2126, 0.7152, 0.0722));
+  float light = uBackgroundLight;
   c *= 1.0 - 0.5 * t * (1.0 - light);                           // darken
   return mix(c, uBackground, (0.4 + 0.25 * light) * t);         // and fade towards the background
 }

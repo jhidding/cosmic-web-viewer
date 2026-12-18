@@ -50,8 +50,14 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
 - **Slab map**: when the selection is a slab, a map of it face-on, without
   perspective, with a scale bar and the SG axes as they lie in the map (drag
   to pan, wheel to zoom about the pointer). Slabs across SGX, SGY and SGZ are
-  seen with the axes of the atlas slices; "Other side" mirrors the map. It
-  follows the slab as it moves, and fits itself again when it turns.
+  seen with the axes of the atlas slices; "Other side" mirrors the map, and
+  it can be turned about its centre (the rotate angle, or right/shift-drag).
+  It follows the slab as it moves, and fits itself again when it turns. The
+  box of the data and the selection's outline are not drawn there. A frame
+  clips the map, as the axes of a plot, with its limits typed in or set by
+  dragging and zooming; when the slab is across an axis and the map is turned
+  by a multiple of 90°, the frame's edges are SG axes, labelled with ticks
+  (coordinates relative to the observer), and the limits are SG coordinates.
 - **Wall colours**: colour by density, by distance from the observer, or
   flat, in either view, with a choice of palette (optionally reversed): red to
   yellow (the default, made for the dark background), Tol's sunset (the
@@ -137,7 +143,11 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   (2019), points with their names (`tully2019_minima.json`, from
   `data/tully2019_void_minima.json`).
 - **Export**: PNG, and the view (camera, observer, query, style) as JSON, to
-  redo a view at publication quality with Scam.
+  redo a view at publication quality with Scam. The PNG is cut to the sky
+  map's ellipse, or to the slab map's frame (or data). By default it holds
+  the web alone on a transparent background, separated exactly by drawing it
+  on black and on white; with "labels and decorations" it is the view as
+  seen, with labels, grid labels, frame, axes and legend, on the background.
 - **Saved views**: every setting of the panel, the selection, the observer
   and the cameras, saved by name in the browser (localStorage), or
   downloaded as a `.json` file and opened again, on another computer too.

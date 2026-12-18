@@ -1,5 +1,6 @@
 import "./style.css";
 import { Renderer, type Style } from "./renderer";
+import { Flat } from "./camera";
 import type { Web, Selection } from "./build";
 import type { Request } from "./worker";
 import { COLUMNS, QueryError } from "./query";
@@ -161,7 +162,7 @@ function readStyle() {
   renderer.requestRender();
 }
 for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#panel input, #panel select")) {
-  if (el.id.startsWith("sky-") || el.id.startsWith("obs-") || el.id.startsWith("qb-") || el.id === "file" || el.id === "query-presets" || el.id.includes("view")) continue;
+  if (el.id.startsWith("sky-") || el.id.startsWith("obs-") || el.id.startsWith("qb-") || el.id.startsWith("slab-") || el.id === "file" || el.id === "query-presets" || el.id.includes("view")) continue;
   el.addEventListener("input", readStyle);
 }
 
@@ -216,7 +217,7 @@ function setMode(mode: 0 | 1 | 2) {
   $("mode-slab").classList.toggle("on", mode === 2);
   $("sky-controls").hidden = mode !== 1;
   $("slab-controls").hidden = mode !== 2;
-  if (mode === 2) syncFlat();
+  if (mode === 2) { syncFlat(); showFlatControls(); }
   readStyle();
 }
 $("mode-3d").onclick = () => setMode(0);
@@ -258,6 +259,8 @@ function syncFlat() {
     if (renderer.mode !== 2) return;     // fitted when the map is shown, to the canvas it is shown on
     renderer.fitFlat(n, offset);
     if (flatFlipped) f.normal = [-n[0], -n[1], -n[2]];
+    if (f.frame) f.frame = boxFrame();
+    showFlatControls();
   }
   flatOn = { normal: [...n] as Vec3, offset };
   renderer.requestRender();
@@ -268,7 +271,98 @@ $("slab-flip").onclick = () => {
   f.normal = [-f.normal[0], -f.normal[1], -f.normal[2]];
   renderer.requestRender();
 };
-$("slab-fit").onclick = () => { flatOn = null; syncFlat(); };
+$("slab-fit").onclick = () => {
+  flatOn = null;
+  syncFlat();
+  if (renderer.flat.frame) renderer.flat.frame = boxFrame();
+  showFlatControls();
+};
+
+// ---- the slab map's rotation and frame
+//
+// The frame's limits are kept along the map's right and up (u, v), relative
+// to the observer; when those are SG axes they are shown, and typed, as SG
+// coordinates.
+
+/** Round a range outward to a step that suits its length. */
+function roundRange(a: number, b: number): [number, number] {
+  const step = b - a > 40 ? 5 : b - a > 8 ? 1 : 0.1;
+  return [Math.floor(a / step) * step, Math.ceil(b / step) * step];
+}
+
+/** The frame around the box's section: the box's corners in map coordinates. */
+function boxFrame(): { u: [number, number]; v: [number, number] } {
+  const b = renderer.web?.meta.bounds, f = renderer.flat, o = renderer.observer;
+  if (!b) return { u: [-50, 50], v: [-50, 50] };
+  const us: number[] = [], vs: number[] = [];
+  for (let i = 0; i < 8; i++) {
+    const [u, v] = f.uv([i & 1 ? b[1][0] : b[0][0], i & 2 ? b[1][1] : b[0][1], i & 4 ? b[1][2] : b[0][2]], o);
+    us.push(u); vs.push(v);
+  }
+  return { u: roundRange(Math.min(...us), Math.max(...us)), v: roundRange(Math.min(...vs), Math.max(...vs)) };
+}
+
+/** The frame around what the map shows now, inside the margins the frame will take. */
+function viewFrame(): { u: [number, number]; v: [number, number] } {
+  const f = renderer.flat, cw = canvas.clientWidth, ch = canvas.clientHeight, s = f.height / ch, M = Flat.MARGIN;
+  const [uc, vc] = f.uv(f.centre, renderer.observer);
+  return { u: roundRange(uc + (M.left - cw / 2) * s, uc + (cw / 2 - M.right) * s), v: roundRange(vc + (M.bottom - ch / 2) * s, vc + (ch / 2 - M.top) * s) };
+}
+
+const AXIS = ["SGX", "SGY", "SGZ"];
+function showFlatControls() {
+  const f = renderer.flat, axes = renderer.flatAxes();
+  $<HTMLInputElement>("slab-roll").value = String(+f.roll.toFixed(1));
+  $<HTMLInputElement>("slab-frame").checked = !!f.frame;
+  $("slab-limits").hidden = !f.frame;
+  if (!f.frame) return;
+  (["u", "v"] as const).forEach((key, i) => {
+    const lim = f.frame![key], ax = axes?.[i];
+    const shown = ax && ax.sign < 0 ? [-lim[1], -lim[0]] : lim;
+    $(`slab-${key}-name`).textContent = ax ? AXIS[ax.axis] : i ? "up" : "across";
+    setNum(`slab-${key}0`, +shown[0].toFixed(2)); setNum(`slab-${key}1`, +shown[1].toFixed(2));
+  });
+}
+function readFlatLimits() {
+  const f = renderer.flat, axes = renderer.flatAxes();
+  if (!f.frame) return;
+  const frame = { ...f.frame };
+  for (const [i, key] of [[0, "u"], [1, "v"]] as const) {
+    const a = num(`slab-${key}0`), b = num(`slab-${key}1`), ax = axes?.[i];
+    if (!(Number.isFinite(a) && Number.isFinite(b) && b > a)) return;
+    frame[key] = ax && ax.sign < 0 ? [-b, -a] : [a, b];
+  }
+  f.frame = frame;
+  renderer.requestRender();
+}
+for (const id of ["slab-u0", "slab-u1", "slab-v0", "slab-v1"]) $(id).addEventListener("change", readFlatLimits);
+$("slab-frame").addEventListener("change", () => {
+  // what is in view, but no more than the box's section
+  const v = viewFrame(), b = boxFrame();
+  const cut = (p: [number, number], q: [number, number]): [number, number] => (Math.max(p[0], q[0]) < Math.min(p[1], q[1]) ? [Math.max(p[0], q[0]), Math.min(p[1], q[1])] : p);
+  renderer.flat.frame = $<HTMLInputElement>("slab-frame").checked ? { u: cut(v.u, b.u), v: cut(v.v, b.v) } : null;
+  showFlatControls();
+  renderer.requestRender();
+});
+
+/** Turn the slab map, about the middle of its frame, or of the view without one. */
+function setFlatRoll(roll: number) {
+  const f = renderer.flat, o = renderer.observer;
+  const fr = f.frame;
+  // without a frame the view turns about its centre; with one, the point in the frame's middle stays there
+  const keep = fr ? (() => {
+    const [r, u] = f.basis(), uc = (fr.u[0] + fr.u[1]) / 2, vc = (fr.v[0] + fr.v[1]) / 2;
+    return [0, 1, 2].map(k => o[k] + uc * r[k] + vc * u[k]) as Vec3;
+  })() : null;
+  f.roll = wrapRoll(roll);
+  if (fr && keep) {
+    const [uc, vc] = f.uv(keep, o), hu = (fr.u[1] - fr.u[0]) / 2, hv = (fr.v[1] - fr.v[0]) / 2;
+    f.frame = { u: [uc - hu, uc + hu], v: [vc - hv, vc + hv] };
+  }
+  showFlatControls();
+  renderer.requestRender();
+}
+$("slab-roll").addEventListener("change", () => setFlatRoll(num("slab-roll") || 0));
 
 function showSkyCentre() {
   const frame = $<HTMLSelectElement>("sky-frame").value as Frame;
@@ -709,7 +803,19 @@ canvas.addEventListener("pointermove", e => {
     renderer.sky.roll = wrapRoll(renderer.sky.roll - (swept * 180) / Math.PI);
     showSkyCentre();
   } else if (renderer.mode === 1) { renderer.sky.drag(dx, dy, r.width, r.height); showSkyCentre(); }
-  else if (renderer.mode === 2) renderer.flat.pan(dx, dy, r.height);
+  else if (renderer.mode === 2 && (drag.button === 2 || drag.shift)) {
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const swept = Math.atan2(e.clientY - cy, e.clientX - cx) - Math.atan2(e.clientY - dy - cy, e.clientX - dx - cx);
+    setFlatRoll(renderer.flat.roll - (swept * 180) / Math.PI);
+  } else if (renderer.mode === 2) {
+    const fl = renderer.flat;
+    if (fl.frame) {
+      // with a frame, a drag moves its limits
+      const s = fl.height / r.height;
+      fl.frame = { u: [fl.frame.u[0] - dx * s, fl.frame.u[1] - dx * s], v: [fl.frame.v[0] + dy * s, fl.frame.v[1] + dy * s] };
+      showFlatControls();
+    } else fl.pan(dx, dy, r.height);
+  }
   else if (drag.button === 2 || drag.shift) renderer.orbit.pan(dx, dy, r.height);
   else renderer.orbit.rotate(dx, dy);
   renderer.requestRender();
@@ -722,9 +828,16 @@ canvas.addEventListener("wheel", e => {
     // zoom about the pointer: the point under it stays put
     const r = canvas.getBoundingClientRect(), fl = renderer.flat;
     const before = fl.point(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
-    fl.zoom(f);
-    const after = fl.point(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
-    fl.centre = [0, 1, 2].map(k => fl.centre[k] + before[k] - after[k]) as Vec3;
+    if (fl.frame) {
+      // with a frame, its limits close in on the point under the pointer
+      const [pu, pv] = fl.uv(before, renderer.observer), fr = fl.frame;
+      fl.frame = { u: [pu + (fr.u[0] - pu) * f, pu + (fr.u[1] - pu) * f], v: [pv + (fr.v[0] - pv) * f, pv + (fr.v[1] - pv) * f] };
+      showFlatControls();
+    } else {
+      fl.zoom(f);
+      const after = fl.point(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+      fl.centre = [0, 1, 2].map(k => fl.centre[k] + before[k] - after[k]) as Vec3;
+    }
   } else renderer.orbit.zoom(f);
   renderer.requestRender();
 }, { passive: false });
@@ -760,9 +873,54 @@ $("mode-3d").addEventListener("click", () => requestAnimationFrame(turn));
 
 // ------------------------------------------------------------------ export
 
+/**
+ * The view as an image, cut to what the view shows (the sky map's ellipse, the
+ * slab map's frame or data). With the decorations: the web and the labels'
+ * layer, on the background. Without: the web alone, with the background made
+ * transparent. It is drawn on black and on white; as all that is drawn is
+ * blended linearly over the background, a pixel that comes out b on black and
+ * w on white has opacity 1 - (w - b) and colour b / opacity.
+ */
+function exportImage(decorations: boolean): HTMLCanvasElement {
+  const r = renderer.exportRect(decorations);
+  const k = canvas.width / Math.max(1, canvas.clientWidth);           // device pixels per CSS pixel
+  const x = Math.round(r.x0 * k), y = Math.round(r.y0 * k);
+  const w = Math.max(1, Math.round((r.x1 - r.x0) * k)), h = Math.max(1, Math.round((r.y1 - r.y0) * k));
+  const out = document.createElement("canvas");
+  out.width = w; out.height = h;
+  const ctx = out.getContext("2d", { willReadFrequently: !decorations })!;
+  if (decorations) {
+    renderer.render();
+    ctx.drawImage(canvas, x, y, w, h, 0, 0, w, h);
+    ctx.drawImage($<HTMLCanvasElement>("labels"), x, y, w, h, 0, 0, w, h);
+    return out;
+  }
+  const shot = (bg: Vec3) => {
+    renderer.backgroundOverride = bg;
+    renderer.render();
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(canvas, x, y, w, h, 0, 0, w, h);
+    return ctx.getImageData(0, 0, w, h);
+  };
+  try {
+    const black = shot([0, 0, 0]), white = shot([1, 1, 1]);
+    const b = black.data, wh = white.data;
+    for (let i = 0; i < b.length; i += 4) {
+      const a = 1 - (wh[i] - b[i] + wh[i + 1] - b[i + 1] + wh[i + 2] - b[i + 2]) / (3 * 255);
+      if (a <= 1 / 255) { b[i] = b[i + 1] = b[i + 2] = b[i + 3] = 0; continue; }
+      for (let c = 0; c < 3; c++) b[i + c] = Math.min(255, Math.round(b[i + c] / a));
+      b[i + 3] = Math.round(255 * Math.min(1, a));
+    }
+    ctx.putImageData(black, 0, 0);
+  } finally {
+    renderer.backgroundOverride = null;
+    renderer.render();
+  }
+  return out;
+}
+
 $("save-png").onclick = () => {
-  renderer.render();
-  canvas.toBlob(blob => {
+  exportImage($<HTMLInputElement>("export-decorations").checked).toBlob(blob => {
     if (!blob) return;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -780,7 +938,8 @@ $("copy-view").onclick = async () => {
     observer: renderer.observer,
     orbit: { target: o.target, distance: o.distance, yaw_deg: (o.yaw * 180) / Math.PI, pitch_deg: (o.pitch * 180) / Math.PI, eye: o.eye() },
     sky: { frame: s.frame, lon: s.lon, lat: s.lat, zoom: s.zoom, roll_deg: s.roll, centre_sg: s.basis()[2], up_sg: s.basis()[1] },
-    slab_map: { normal: renderer.flat.normal, centre: renderer.flat.centre, height: renderer.flat.height, right_up: renderer.flat.basis().slice(0, 2) },
+    slab_map: { normal: renderer.flat.normal, centre: renderer.flat.centre, height: renderer.flat.height, roll_deg: renderer.flat.roll,
+                right_up: renderer.flat.basis().slice(0, 2), frame_uv: renderer.flat.frame },
     query: renderer.query,
     style,
   };
@@ -812,7 +971,7 @@ interface SavedView {
   orbit: { target: Vec3; distance: number; yaw: number; pitch: number };
   sky: { frame: Frame; lon: number; lat: number; zoom: number; roll?: number };
   /** the slab map: its plane comes with the selection; this is where it looks and from which side */
-  flat?: { centre: Vec3; height: number; flipped: boolean };
+  flat?: { centre: Vec3; height: number; flipped: boolean; roll?: number; frame?: { u: [number, number]; v: [number, number] } | null };
   controls: Record<string, string | boolean>;
   /** The data set the view was made of: with a DOI, the view can be reproduced from the published file */
   data?: { file: string; doi: string | null };
@@ -821,6 +980,7 @@ interface SavedView {
 /** Controls that are not settings: the file, the menus of examples and views, and those kept outside `controls`. */
 const notSetting = (id: string) =>
   !id || ["file", "query-presets", "view-name", "saved-views", "view-file", "view-style-only", "view-camera"].includes(id) || id.startsWith("obs-") || id.startsWith("sky-") ||
+  id.startsWith("slab-") ||   // the slab map's settings are kept with its camera
   id.startsWith("qb-");   // the builder is redone from the query
 
 function panelControls() {
@@ -842,7 +1002,7 @@ function captureView(name: string, kind: "view" | "style" = "view", camera = tru
     mode: renderer.mode, observer: [...renderer.observer] as Vec3,
     orbit: { target: [...o.target] as Vec3, distance: o.distance, yaw: o.yaw, pitch: o.pitch },
     sky: { frame: s.frame, lon: s.lon, lat: s.lat, zoom: s.zoom, roll: s.roll },
-    flat: { centre: [...renderer.flat.centre] as Vec3, height: renderer.flat.height, flipped: flatFlipped },
+    flat: { centre: [...renderer.flat.centre] as Vec3, height: renderer.flat.height, flipped: flatFlipped, roll: renderer.flat.roll, frame: renderer.flat.frame },
     controls,
     data: renderer.web && kind === "view" ? { file: fileName, doi: renderer.web.meta.doi } : undefined,
   };
@@ -898,7 +1058,9 @@ function applyStyle(v: SavedView) {
       const f = renderer.flat, n = slab.normal, o = renderer.observer, offset = slab.offset + n[0] * o[0] + n[1] * o[1] + n[2] * o[2];
       if (!flatOn) renderer.fitFlat(n, offset);
       const off = n[0] * v.flat.centre[0] + n[1] * v.flat.centre[1] + n[2] * v.flat.centre[2] - offset;
-      Object.assign(f, { centre: v.flat.centre.map((x, k) => x - off * n[k]), height: v.flat.height, normal: flatFlipped ? [-n[0], -n[1], -n[2]] : n });
+      Object.assign(f, { centre: v.flat.centre.map((x, k) => x - off * n[k]), height: v.flat.height, normal: flatFlipped ? [-n[0], -n[1], -n[2]] : n,
+                         roll: v.flat.roll ?? 0, frame: v.flat.frame ?? null });
+      showFlatControls();
       flatOn = { normal: [...n] as Vec3, offset };
     }
     setMode(v.mode);
@@ -941,7 +1103,9 @@ function applyView(v: SavedView) {
     const n = slab.normal, o = renderer.observer, offset = slab.offset + n[0] * o[0] + n[1] * o[1] + n[2] * o[2];
     renderer.fitFlat(n, offset);
     flatFlipped = v.flat.flipped;
-    Object.assign(renderer.flat, { centre: [...v.flat.centre], height: v.flat.height, normal: flatFlipped ? [-n[0], -n[1], -n[2]] : n });
+    Object.assign(renderer.flat, { centre: [...v.flat.centre], height: v.flat.height, normal: flatFlipped ? [-n[0], -n[1], -n[2]] : n,
+                                   roll: v.flat.roll ?? 0, frame: v.flat.frame ?? null });
+    showFlatControls();
     flatOn = { normal: [...n] as Vec3, offset };
   }
   if (v.mode === 2) setMode(2);
@@ -1043,6 +1207,6 @@ $<HTMLInputElement>("view-file").addEventListener("change", async e => {
 listViews();
 
 // hooks for the smoke test
-Object.assign(window, { cosmicWeb: { renderer, load, setMode, applyQuery, ensureCatalogue, readStyle, busy: () => selecting !== 0, captureView, applyView } });
+Object.assign(window, { cosmicWeb: { renderer, load, setMode, exportImage, applyQuery, ensureCatalogue, readStyle, busy: () => selecting !== 0, captureView, applyView } });
 showSkyCentre();
 readStyle();
