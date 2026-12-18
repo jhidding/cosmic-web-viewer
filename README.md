@@ -39,7 +39,9 @@ node scripts/smoke_large.mjs path/to/large.vtp out/   # the same for a web loade
   turntable that turns the camera about SGZ once a minute.
 - **Sky map**: the Hammer projection of Scam's `Camera(observer, observer +
   centre, north)`, centred on any RA/Dec, l/b or SGL/SGB (drag to move, wheel
-  to zoom, double-click to centre), with the RA/Dec grid, galactic plane and
+  to zoom, double-click to centre), with the frame's north up or the map
+  turned about its centre (the rotate angle, or right/shift-drag around the
+  centre; a change of frame keeps the map as it is), with the RA/Dec grid, galactic plane and
   zone of avoidance of the thesis maps. Primitives across the back seam are
   drawn on both sides of the map. The celestial poles are marked with a
   circled N and S, and the equator at 0h, 6h, 12h and 18h; zoomed in, the

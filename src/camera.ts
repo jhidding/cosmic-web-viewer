@@ -74,13 +74,22 @@ export class Sky {
   lon = 0;
   lat = 0;
   zoom = 1;                  // relative to the whole map fitting the canvas
+  roll = 0;                  // degrees the map is turned anticlockwise about its centre; 0 has the frame's north up
 
-  /** Rows right, up, forward, as in Scam's Camera(observer, observer + centre, north). */
+  /** Rows right, up, forward, as in Scam's Camera(observer, observer + centre, north), turned by `roll`. */
   basis(): Mat3 {
     const forward = toSG(this.frame, this.lon, this.lat);
     const north = toSG(this.frame, 0, 90);
-    const right = unit(cross(forward, north));
-    return [right, cross(right, forward), forward];
+    const r = unit(cross(forward, north)), u = cross(r, forward);
+    const a = (this.roll * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    return [[0, 1, 2].map(k => c * r[k] - s * u[k]) as Vec3, [0, 1, 2].map(k => s * r[k] + c * u[k]) as Vec3, forward];
+  }
+
+  /** Set the roll so that the map's up is `up` again (after a change of frame or centre), as near as it can be. */
+  keepUp(up: Vec3) {
+    this.roll = 0;
+    const [r, u] = this.basis();
+    this.roll = (Math.atan2(dot(up, r), dot(up, u)) * 180) / Math.PI;
   }
 
   /** The zoom factor for the uniform: map units to clip space. */
@@ -91,6 +100,9 @@ export class Sky {
 
   /** Drag the map by (dx, dy) pixels: the content follows the pointer. */
   drag(dx: number, dy: number, width: number, height: number) {
+    // the drag in the unturned map, where the frame's north is up
+    const a = (this.roll * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    [dx, dy] = [c * dx - s * dy, c * dy + s * dx];
     const degPerPx = (2 / (height * this.scale(width, height))) * (180 / Math.PI);
     this.lon = (((this.lon + (dx * degPerPx) / Math.max(0.05, Math.cos((this.lat * Math.PI) / 180))) % 360) + 360) % 360;
     this.lat = Math.max(-89.9, Math.min(89.9, this.lat + dy * degPerPx));

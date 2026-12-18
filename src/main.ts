@@ -275,6 +275,7 @@ function showSkyCentre() {
   const [lon, lat] = renderer.sky.centreIn(frame);
   $<HTMLInputElement>("sky-lon").value = lon.toFixed(2);
   $<HTMLInputElement>("sky-lat").value = lat.toFixed(2);
+  $<HTMLInputElement>("sky-roll").value = String(+renderer.sky.roll.toFixed(1));
 }
 function readSkyCentre() {
   renderer.sky.frame = $<HTMLSelectElement>("sky-frame").value as Frame;
@@ -285,9 +286,20 @@ function readSkyCentre() {
 $("sky-frame").addEventListener("change", () => {
   const frame = $<HTMLSelectElement>("sky-frame").value as Frame;
   const [lon, lat] = renderer.sky.centreIn(frame);
+  const up = renderer.sky.basis()[1];
   Object.assign(renderer.sky, { frame, lon, lat });
+  renderer.sky.keepUp(up);                   // the map keeps its orientation; only the numbers change
   showSkyCentre();
+  renderer.requestRender();
 });
+/** A roll in (-180, 180]. */
+const wrapRoll = (a: number) => { const r = ((a % 360) + 360) % 360; return r > 180 ? r - 360 : r; };
+$("sky-roll").addEventListener("change", () => {
+  renderer.sky.roll = wrapRoll(num("sky-roll") || 0);
+  showSkyCentre();
+  renderer.requestRender();
+});
+$("sky-north-up").onclick = () => { renderer.sky.roll = 0; showSkyCentre(); renderer.requestRender(); };
 $("sky-lon").addEventListener("change", readSkyCentre);
 $("sky-lat").addEventListener("change", readSkyCentre);
 for (const [name, ra, dec] of [["Whole sky", NaN, NaN] as [string, number, number], ...SKY_PRESETS]) {
@@ -690,7 +702,13 @@ canvas.addEventListener("pointermove", e => {
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.x = e.clientX; drag.y = e.clientY;
-  if (renderer.mode === 1) { renderer.sky.drag(dx, dy, r.width, r.height); showSkyCentre(); }
+  if (renderer.mode === 1 && (drag.button === 2 || drag.shift)) {
+    // turn the map about its centre with the pointer: the angle swept around the middle of the canvas
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const swept = Math.atan2(e.clientY - cy, e.clientX - cx) - Math.atan2(e.clientY - dy - cy, e.clientX - dx - cx);
+    renderer.sky.roll = wrapRoll(renderer.sky.roll - (swept * 180) / Math.PI);
+    showSkyCentre();
+  } else if (renderer.mode === 1) { renderer.sky.drag(dx, dy, r.width, r.height); showSkyCentre(); }
   else if (renderer.mode === 2) renderer.flat.pan(dx, dy, r.height);
   else if (drag.button === 2 || drag.shift) renderer.orbit.pan(dx, dy, r.height);
   else renderer.orbit.rotate(dx, dy);
@@ -761,7 +779,7 @@ $("copy-view").onclick = async () => {
     mode: ["3d", "sky", "slab"][renderer.mode],
     observer: renderer.observer,
     orbit: { target: o.target, distance: o.distance, yaw_deg: (o.yaw * 180) / Math.PI, pitch_deg: (o.pitch * 180) / Math.PI, eye: o.eye() },
-    sky: { frame: s.frame, lon: s.lon, lat: s.lat, zoom: s.zoom, centre_sg: s.basis()[2] },
+    sky: { frame: s.frame, lon: s.lon, lat: s.lat, zoom: s.zoom, roll_deg: s.roll, centre_sg: s.basis()[2], up_sg: s.basis()[1] },
     slab_map: { normal: renderer.flat.normal, centre: renderer.flat.centre, height: renderer.flat.height, right_up: renderer.flat.basis().slice(0, 2) },
     query: renderer.query,
     style,
@@ -792,7 +810,7 @@ interface SavedView {
   mode: 0 | 1 | 2;
   observer: Vec3;
   orbit: { target: Vec3; distance: number; yaw: number; pitch: number };
-  sky: { frame: Frame; lon: number; lat: number; zoom: number };
+  sky: { frame: Frame; lon: number; lat: number; zoom: number; roll?: number };
   /** the slab map: its plane comes with the selection; this is where it looks and from which side */
   flat?: { centre: Vec3; height: number; flipped: boolean };
   controls: Record<string, string | boolean>;
@@ -823,7 +841,7 @@ function captureView(name: string, kind: "view" | "style" = "view", camera = tru
     app: "cosmic-web-viewer", version: 1, name, saved: new Date().toISOString(), ...style,
     mode: renderer.mode, observer: [...renderer.observer] as Vec3,
     orbit: { target: [...o.target] as Vec3, distance: o.distance, yaw: o.yaw, pitch: o.pitch },
-    sky: { frame: s.frame, lon: s.lon, lat: s.lat, zoom: s.zoom },
+    sky: { frame: s.frame, lon: s.lon, lat: s.lat, zoom: s.zoom, roll: s.roll },
     flat: { centre: [...renderer.flat.centre] as Vec3, height: renderer.flat.height, flipped: flatFlipped },
     controls,
     data: renderer.web && kind === "view" ? { file: fileName, doi: renderer.web.meta.doi } : undefined,
@@ -871,7 +889,7 @@ function applyStyle(v: SavedView) {
   theme = $<HTMLSelectElement>("theme").value;
   if (v.camera) {
     Object.assign(renderer.orbit, { target: [...v.orbit.target], distance: v.orbit.distance, yaw: v.orbit.yaw, pitch: v.orbit.pitch });
-    Object.assign(renderer.sky, v.sky);
+    Object.assign(renderer.sky, { roll: 0 }, v.sky);   // views from before the roll have north up
     $<HTMLSelectElement>("sky-frame").value = v.sky.frame;
     showSkyCentre();
     if (v.flat && slab) {
@@ -904,7 +922,7 @@ function applyView(v: SavedView) {
   }
   theme = $<HTMLSelectElement>("theme").value;   // the view's colours are its own: do not move them to the theme's defaults
   Object.assign(renderer.orbit, { target: [...v.orbit.target], distance: v.orbit.distance, yaw: v.orbit.yaw, pitch: v.orbit.pitch });
-  Object.assign(renderer.sky, v.sky);
+  Object.assign(renderer.sky, { roll: 0 }, v.sky);   // views from before the roll have north up
   $<HTMLSelectElement>("sky-frame").value = v.sky.frame;
   showSkyCentre();
   const moved = v.observer.some((x, k) => x !== renderer.observer[k]);
